@@ -47,8 +47,12 @@ const PANE_BACKOFF_MS = 30_000
 const PANE_CALL_TIMEOUT_MS = 20_000
 // What the pane draws, held by the engine for the session, so a reload keeps it.
 const paneState = atom({ plugin: 'sessionhub', key: 'pane' }, EMPTY_PANE)
-// Who this session is, for the band row: set by loadIdentity.
-const whoState = atom({ plugin: 'sessionhub', key: 'who' }, { sessionId: '', machine: '', title: '' })
+// Who this session is and its inbox counts, for the drawn status line: set by
+// loadIdentity and the inbox reads.
+const whoState = atom({ plugin: 'sessionhub', key: 'who' }, { sessionId: '', machine: '', title: '', inbox: '' })
+// drawsLine is true once the StatusLine hook drew the colored line; the plain
+// $.ui.status line then stays empty, so the counts show once.
+let drawsLine = false
 
 // One loop of each kind per mod instance. `start` cancels the timers it holds
 // and bumps the generation, so an iteration still in flight from an earlier
@@ -121,7 +125,7 @@ async function loadIdentity($) {
   const fullTitle = clean(String(who?.title ?? ''))
   const title = fullTitle.length > TITLE_MAX ? fullTitle.slice(0, TITLE_MAX - 1) + '…' : fullTitle
   identity = [machine, sessionId.slice(0, 8), title].filter(Boolean).join(' · ')
-  await update($, whoState, () => ({ sessionId, machine, title: fullTitle }))
+  await update($, whoState, (s) => ({ ...s, sessionId, machine, title: fullTitle }))
 }
 
 function stop() {
@@ -211,7 +215,7 @@ async function paneRefresh($) {
     await update($, paneState, () => ({ items, counts, error: '', at: now }))
     await $.store.set(INBOX_KEY, { counts, at: now }).catch(() => {})
     lastCounts = counts
-    $.ui.status(statusText(counts))
+    await showCounts($, counts)
     return true
   } catch (err) {
     const error = clean(err instanceof Error ? err.message : String(err)) || 'unknown error'
@@ -320,7 +324,6 @@ async function deliver($, claim) {
  */
 async function inboxOnce($, gen) {
   if (gen !== generation) return
-  let text
   // The title can change at any time: refresh it with the counts.
   await loadIdentity($).catch(() => {})
   if (gen !== generation) return
@@ -330,9 +333,8 @@ async function inboxOnce($, gen) {
     // Drop counts that may be stale; the identity stays.
     lastCounts = undefined
   }
-  text = statusText(lastCounts)
   if (gen !== generation) return
-  $.ui.status(text)
+  await showCounts($, lastCounts)
   inboxTimer = $.clock.after(INBOX_EVERY_MS, () => inboxOnce($, gen))
 }
 
@@ -350,6 +352,17 @@ async function inboxCounts($) {
   const counts = JSON.parse(await hubOut($, ['inbox-count']))
   await $.store.set(INBOX_KEY, { counts, at: now }).catch(() => {})
   return counts
+}
+
+// Shows the counts: in the drawn line when the StatusLine hook draws it, else
+// on the plain $.ui.status line with the identity.
+/**
+ * @param {Engine} $
+ * @param {Record<string, unknown> | undefined} counts
+ */
+async function showCounts($, counts) {
+  await update($, whoState, (s) => ({ ...s, inbox: statusText(counts, '') ?? '' })).catch(() => {})
+  $.ui.status(drawsLine ? undefined : statusText(counts))
 }
 
 // Formats the status line: who (machine · session) and the nonzero inbox
@@ -410,12 +423,20 @@ export function register(on) {
     })
   })
 
-  // The band row: this session's icon, machine, short ID and title in its
-  // color. It yields to a survey.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const tree = identityTree($.ui.resolve(e), await read($, whoState), e.props.bodyColumns)
-    return tree === null ? next(e) : tree
+  // The status line under the prompt: this session's icon, machine, short ID
+  // and title in its color, then the inbox counts. A person's own statusLine
+  // command keeps the line; the plain $.ui.status line carries ours then.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (e.props.text !== null || e.props.isManaged || e.props.maxRows < 1) {
+      drawsLine = false
+      return next(e)
+    }
+    const who = await read($, whoState)
+    const tree = identityTree($.ui.resolve(e), who, who.inbox, e.props.columns)
+    if (tree === null) return next(e)
+    if (!drawsLine) $.ui.status(undefined) // the plain line would repeat it
+    drawsLine = true
+    return tree
   })
 
   on('session.start', async ($, e, next) => {

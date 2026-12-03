@@ -328,21 +328,30 @@ export function identityStyle(id) {
 }
 
 /**
- * The band row naming this session: icon, then machine · short ID · title, in
- * the session's color. null until the ID is known.
+ * The status line naming this session: icon, then machine · short ID · title
+ * in the session's color, then the inbox counts, dim. null until the ID is
+ * known.
  * @param {{ Box: any, Text: any }} ui
  * @param {{ sessionId: string, machine: string, title: string }} who
+ * @param {string} inbox the counts, or ''
  * @param {number} cols
  */
-export function identityTree({ Box, Text }, who, cols) {
+export function identityTree({ Box, Text }, who, inbox, cols) {
   if (who.sessionId === '') return null
   const { icon, color } = identityStyle(who.sessionId)
-  const text = [who.machine, who.sessionId.slice(0, 8), who.title].filter(Boolean).join(' · ')
+  const width = Math.max(20, Math.floor(cols || 80))
+  const name = fit(`${icon} ${[who.machine, who.sessionId.slice(0, 8), who.title].filter(Boolean).join(' · ')}`, width)
+  const rest = inbox === '' ? '' : fit(` │ ${inbox}`, Math.max(0, width - Array.from(name).length - 1))
   return (
     <Box>
       <Text color={color} bold wrap="truncate-end">
-        {fit(`${icon} ${text}`, Math.max(20, Math.floor(cols || 80)))}
+        {name}
       </Text>
+      {rest === '' ? null : (
+        <Text dimColor wrap="truncate-end">
+          {rest}
+        </Text>
+      )}
     </Box>
   )
 }
