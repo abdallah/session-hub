@@ -417,7 +417,7 @@ describe('inbox status', () => {
       '{"blocked":0,"waiting":0,"finished":0}',
     ]
     let n = 0
-    const calls = fakeHub(on, (sub) => (sub === 'inbox-count' ? { stdout: answers[n++] ?? '' } : {}))
+    const calls = fakeHub(on, (sub) => (sub === 'inbox-count' ? { stdout: answers[n++] ?? '' } : sub === 'whoami' ? 'deny' : {}))
     const lines: (string | undefined)[] = []
     on('ui.status', ($, e) => {
       lines.push(e.text)
@@ -445,7 +445,9 @@ describe('inbox status', () => {
       saved.set(e.key, e.value)
       return { value: undefined }
     })
-    const calls = fakeHub(on, (sub) => (sub === 'inbox-count' ? { stdout: '{"blocked":1,"waiting":0,"finished":0}' } : {}))
+    const calls = fakeHub(on, (sub) =>
+      sub === 'inbox-count' ? { stdout: '{"blocked":1,"waiting":0,"finished":0}' } : sub === 'whoami' ? 'deny' : {},
+    )
     const lines: (string | undefined)[] = []
     on('ui.status', ($, e) => {
       lines.push(e.text)
@@ -469,7 +471,7 @@ describe('inbox status', () => {
   test('a failing inbox-count clears the line', async ($, on) => {
     const clock = mock.clock(on)
     mock.store(on)
-    fakeHub(on, (sub) => (sub === 'inbox-count' ? 'deny' : {}))
+    fakeHub(on, (sub) => (sub === 'inbox-count' || sub === 'whoami' ? 'deny' : {}))
     const lines: (string | undefined)[] = []
     on('ui.status', ($, e) => {
       lines.push(e.text)
@@ -482,9 +484,29 @@ describe('inbox status', () => {
     expect(lines).toEqual([undefined])
   })
 
+  test('the line starts with the machine and the short session ID', async ($, on) => {
+    const clock = mock.clock(on)
+    mock.store(on)
+    fakeHub(on, (sub) =>
+      sub === 'whoami' ? { stdout: '{"machine":"togh","title":"attach links and the dashboard Share button"}\n' } : sub === 'inbox-count' ? { stdout: '{"blocked":0,"waiting":0,"finished":0}' } : {},
+    )
+    const lines: (string | undefined)[] = []
+    on('ui.status', ($, e) => {
+      lines.push(e.text)
+      return { value: undefined }
+    })
+    on('session.start', () => ({ cwd: '/work' }))
+
+    await $.session.start(START)
+    await clock.settle()
+    expect(lines.at(-1)).toBe('togh · sess-1 · attach links and the dashboard Share bu…')
+  })
+
   test('statusText formats the counts', () => {
     expect(statusText({ blocked: 0, waiting: 0, finished: 0 })).toBeUndefined()
     expect(statusText({ blocked: 1, waiting: 2, finished: 3 })).toBe('1 blocked · 2 waiting · 3 finished')
     expect(statusText({ waiting: 4 })).toBe('4 waiting')
+    expect(statusText({ waiting: 4 }, 'togh · d7782060')).toBe('togh · d7782060 │ 4 waiting')
+    expect(statusText(undefined, 'togh · d7782060')).toBe('togh · d7782060')
   })
 })

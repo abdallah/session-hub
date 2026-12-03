@@ -79,6 +79,14 @@ func (s *Server) postMessages(w http.ResponseWriter, r *http.Request, p principa
 		return
 	}
 	sender, limitKey := api.SenderDashboard, "web:"+webName(p)
+	// Accept a unique prefix, as the status line and `sessionhub ls` show it.
+	// An ID that matches no one session stays as sent: SendMessages reports
+	// it as an unknown session.
+	for i, id := range in.SessionIDs {
+		if full, err := s.store.ResolveID(r.Context(), id); err == nil {
+			in.SessionIDs[i] = full
+		}
+	}
 	for _, id := range in.SessionIDs {
 		if !p.inScope(id) {
 			writeError(w, http.StatusForbidden, "this sign-in may message only its own session")

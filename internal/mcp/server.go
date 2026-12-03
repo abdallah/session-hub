@@ -254,11 +254,11 @@ var toolDefs = []map[string]any{
 		"name": "send_to_sessions",
 		"description": "Send a message to other Claude sessions through sessionhub. sessionhub types it into each session's terminal, " +
 			"prefixed with who sent it, once that session's agent is idle. Use it only when the user asks you to " +
-			"message other sessions. Session IDs are full IDs, for example from `sessionhub ls`.",
+			"message other sessions. Session IDs are full IDs or unique prefixes, as `sessionhub ls` and the status line show them.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"session_ids": stringArray("Full session IDs, 1 to 20."),
+				"session_ids": stringArray("Session IDs or unique prefixes (8 characters), 1 to 20."),
 				"text":        map[string]any{"type": "string", "description": "The message."},
 			},
 			"required": []string{"session_ids", "text"},

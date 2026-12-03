@@ -479,3 +479,17 @@ func TestDefaultEnvHonorsStateDir(t *testing.T) {
 		t.Errorf("poll %v / %v, want 25s / 30s", e.pollWait, e.pollDeadline)
 	}
 }
+
+func TestWhoami(t *testing.T) {
+	f := newFixture(t)
+	if _, _, err := f.call([]string{"blocked-on", "--session", sid}, questionsIn); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := f.call([]string{"whoami", "--session", sid}, "")
+	if err != nil || !strings.HasPrefix(out, `{"machine":"tower","title":`) {
+		t.Errorf("whoami printed %q, %v", out, err)
+	}
+	if _, _, err := f.call([]string{"whoami"}, ""); err == nil {
+		t.Error("whoami without --session worked")
+	}
+}

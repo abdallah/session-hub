@@ -100,6 +100,26 @@ async function hubOut($, args, stdin, timeoutMs) {
   return r.stdout
 }
 
+// identity is "machine · short session ID · title" at the head of the status
+// line, so a glance tells which session this is; lastCounts redraws the line
+// with it.
+let identity = ''
+/** @type {Record<string, unknown> | undefined} */
+let lastCounts
+
+const TITLE_MAX = 40
+
+// Resolves identity from `sessionhub mod whoami`: the hub's machine and title
+// for this session. A failure keeps the last identity.
+/** @param {Engine} $ */
+async function loadIdentity($) {
+  const sessionId = await $.session.id()
+  const who = JSON.parse(await hubOut($, ['whoami', '--session', sessionId]))
+  let title = clean(String(who?.title ?? ''))
+  if (title.length > TITLE_MAX) title = title.slice(0, TITLE_MAX - 1) + '…'
+  identity = [clean(String(who?.machine ?? '')), sessionId.slice(0, 8), title].filter(Boolean).join(' · ')
+}
+
 function stop() {
   generation++
   pollTimer?.cancel()
@@ -116,6 +136,7 @@ function start($) {
   const gen = generation
   pollTimer = $.clock.after(0, () => pollOnce($, gen))
   inboxTimer = $.clock.after(0, () => inboxOnce($, gen))
+  identity = '' // the session ID changes on /clear
   // The inbox pane outlives a reload and a /clear; its refresh loop does not.
   resumePane($).catch(() => {})
 }
@@ -185,6 +206,7 @@ async function paneRefresh($) {
     const now = await $.clock.now()
     await update($, paneState, () => ({ items, counts, error: '', at: now }))
     await $.store.set(INBOX_KEY, { counts, at: now }).catch(() => {})
+    lastCounts = counts
     $.ui.status(statusText(counts))
     return true
   } catch (err) {
@@ -295,12 +317,16 @@ async function deliver($, claim) {
 async function inboxOnce($, gen) {
   if (gen !== generation) return
   let text
+  // The title can change at any time: refresh it with the counts.
+  await loadIdentity($).catch(() => {})
+  if (gen !== generation) return
   try {
-    text = statusText(await inboxCounts($))
+    lastCounts = await inboxCounts($)
   } catch {
-    // Clear the line rather than keep counts that may be stale.
-    text = undefined
+    // Drop counts that may be stale; the identity stays.
+    lastCounts = undefined
   }
+  text = statusText(lastCounts)
   if (gen !== generation) return
   $.ui.status(text)
   inboxTimer = $.clock.after(INBOX_EVERY_MS, () => inboxOnce($, gen))
@@ -322,18 +348,21 @@ async function inboxCounts($) {
   return counts
 }
 
-// Formats the inbox counts as the status line, or undefined when all are 0.
+// Formats the status line: who (machine · session) and the nonzero inbox
+// counts, or undefined when both are empty.
 /**
  * @param {Record<string, unknown> | null | undefined} counts
+ * @param {string} [who]
  * @returns {string | undefined}
  */
-export function statusText(counts) {
+export function statusText(counts, who = identity) {
   const parts = []
   for (const kind of ['blocked', 'waiting', 'finished']) {
     const n = Number(counts?.[kind] ?? 0)
     if (n > 0) parts.push(`${n} ${kind}`)
   }
-  return parts.length === 0 ? undefined : parts.join(' · ')
+  const inbox = parts.join(' · ')
+  return [who, inbox].filter(Boolean).join(' │ ') || undefined
 }
 
 // A failed gating hook must never stop the event: pass it on (replay-safe, so
