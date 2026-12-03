@@ -518,7 +518,7 @@ describe('identity row', () => {
 
   test('the row waits for the session ID', () => {
     const ui = { Box: 'Box', Text: 'Text' }
-    expect(identityTree(ui, { sessionId: '', machine: 'togh', title: '' }, 80)).toBeNull()
-    expect(identityTree(ui, { sessionId: 'd7782060-x', machine: 'togh', title: 'fixes' }, 80)).not.toBeNull()
+    expect(identityTree(ui, { sessionId: '', machine: 'togh', title: '' }, '', 80)).toBeNull()
+    expect(identityTree(ui, { sessionId: 'd7782060-x', machine: 'togh', title: 'fixes' }, '2 blocked', 80)).not.toBeNull()
   })
 })
