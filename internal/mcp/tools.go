@@ -404,7 +404,7 @@ func (s *Server) sendToSessions(ctx context.Context, args json.RawMessage) toolR
 		return text("invalid arguments: "+reason(err.Error()), true)
 	}
 	if len(in.SessionIDs) == 0 || len(in.SessionIDs) > 20 {
-		return text("session_ids must list 1 to 20 full session IDs", true)
+		return text("session_ids must list 1 to 20 session IDs", true)
 	}
 	msg := strings.TrimSpace(in.Text)
 	if msg == "" {

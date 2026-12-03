@@ -53,6 +53,7 @@ The sessionhub Claude Code mod runs these; they are not meant to be run by hand.
   poll --session ID         wait up to 25 s for a message; print it as JSON, or nothing
   result --message ID --state delivered|busy|refused [--detail TEXT]
   inbox-count               print {"move_failed": n, "blocked": n, "waiting": n, "finished": n}
+  whoami --session ID       print {"machine": ..., "title": ...} for the status line
 `
 
 // env is what the subcommands need; tests build their own.
@@ -116,6 +117,8 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.result(ctx, rest)
 	case "inbox-count":
 		return e.inboxCount(ctx, rest)
+	case "whoami":
+		return e.whoami(ctx, rest)
 	case "help", "-h", "--help":
 		fmt.Fprint(e.stdout, usage)
 		return nil
@@ -480,6 +483,36 @@ func (e *env) inboxCount(ctx context.Context, args []string) error {
 		return err
 	}
 	b, err := json.Marshal(in.Counts)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(e.stdout, "%s\n", b)
+	return err
+}
+
+// whoami implements `sessionhub mod whoami --session ID`: the session's
+// machine and title from the hub. Offline, it prints the machine name from
+// the local config and an empty title.
+func (e *env) whoami(ctx context.Context, args []string) error {
+	id, err := sessionFlag("whoami", args)
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Machine string `json:"machine"`
+		Title   string `json:"title"`
+	}
+	if c, err := e.newClient(); err == nil {
+		if d, err := c.GetSession(ctx, id); err == nil {
+			out.Machine, out.Title = d.Machine, d.Title
+		}
+	}
+	if out.Machine == "" {
+		if cfg, err := client.LoadConfig(); err == nil {
+			out.Machine = cfg.Machine
+		}
+	}
+	b, err := json.Marshal(out)
 	if err != nil {
 		return err
 	}

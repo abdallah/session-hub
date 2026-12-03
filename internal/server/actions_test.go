@@ -99,6 +99,11 @@ func TestMessageRoutes(t *testing.T) {
 	if m, _ := e.st.GetMessage(t.Context(), out.Results[0].ID); m.Sender != "cli on bluebox" {
 		t.Errorf("machine sender %q", m.Sender)
 	}
+	// A unique prefix, as the status line shows it, reaches the session.
+	e.must(200, "POST", "/v1/messages", e.tokA, api.MessagesIn{SessionIDs: []string{sid1[:8]}, Text: "by prefix"}, &out) // tokA: bluebox has a rate test below
+	if out.Results[0].SessionID != sid1 {
+		t.Errorf("prefix resolved to %q, want %q", out.Results[0].SessionID, sid1)
+	}
 	e.register(e.tokB, api.SessionUpsert{ID: sid2})
 	e.must(200, "POST", "/v1/messages", e.tokB, api.MessagesIn{SessionIDs: []string{sid1}, Text: "from a session", FromSession: sid2}, &out)
 	if m, _ := e.st.GetMessage(t.Context(), out.Results[0].ID); m.Sender != "session 3f2a9c10" {
