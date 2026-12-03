@@ -293,6 +293,25 @@ type Machine struct {
 	// Online is true when the machine's watcher polled in the last 2
 	// minutes: it can take a start request.
 	Online bool `json:"online"`
+	// Net is what the machine's watcher last reported about how to reach
+	// it, or nil before it reports.
+	Net *MachineNet `json:"net,omitempty"`
+}
+
+// MachineNet is the body of PUT /v1/machines/self/net: how to reach the
+// machine, as its watcher sees it. The server sets At.
+type MachineNet struct {
+	Hostname string        `json:"hostname"`
+	Addrs    []MachineAddr `json:"addrs"`     // up, non-loopback IPv4 addresses
+	SSHPorts []int         `json:"ssh_ports"` // sshd ports that accept a connection on localhost
+	WSL      bool          `json:"wsl,omitempty"`
+	At       time.Time     `json:"at"`
+}
+
+// MachineAddr is one interface address.
+type MachineAddr struct {
+	Iface string `json:"iface"`
+	IP    string `json:"ip"`
 }
 
 type Error struct {

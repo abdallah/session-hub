@@ -307,3 +307,42 @@ export function paneTree({ Box, Text, Button }, v) {
     </Box>
   )
 }
+
+// The identity row's icons and colors. A session's ID picks one of each, so
+// the same session always looks the same on every surface. The colors read
+// on dark and light themes.
+const ICONS = ['🦊', '🐙', '🦉', '🐢', '🦋', '🐝', '🐬', '🦁', '🐼', '🐸', '🦄', '🐧', '🦀', '🐳', '🦔', '🐞']
+const COLORS = ['#2aa198', '#d79921', '#b16286', '#458588', '#98971a', '#d65d0e', '#689d6a', '#cc241d']
+
+/**
+ * The icon and color of session id: FNV-1a over its characters.
+ * @param {string} id
+ */
+export function identityStyle(id) {
+  let h = 0x811c9dc5
+  for (const c of id) {
+    h ^= c.codePointAt(0) ?? 0
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return { icon: ICONS[h % ICONS.length], color: COLORS[(h >>> 8) % COLORS.length] }
+}
+
+/**
+ * The band row naming this session: icon, then machine · short ID · title, in
+ * the session's color. null until the ID is known.
+ * @param {{ Box: any, Text: any }} ui
+ * @param {{ sessionId: string, machine: string, title: string }} who
+ * @param {number} cols
+ */
+export function identityTree({ Box, Text }, who, cols) {
+  if (who.sessionId === '') return null
+  const { icon, color } = identityStyle(who.sessionId)
+  const text = [who.machine, who.sessionId.slice(0, 8), who.title].filter(Boolean).join(' · ')
+  return (
+    <Box>
+      <Text color={color} bold wrap="truncate-end">
+        {fit(`${icon} ${text}`, Math.max(20, Math.floor(cols || 80)))}
+      </Text>
+    </Box>
+  )
+}

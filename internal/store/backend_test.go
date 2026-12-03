@@ -126,8 +126,10 @@ func TestMigrateV21ToV22(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec("ALTER TABLE machines DROP COLUMN backends"); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{"ALTER TABLE machines DROP COLUMN net", "ALTER TABLE machines DROP COLUMN backends"} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := s.db.Exec("PRAGMA user_version = 21"); err != nil {
 		t.Fatal(err)

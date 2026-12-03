@@ -20,6 +20,7 @@ import (
 	"github.com/abdallah/session-hub/internal/digest"
 	"github.com/abdallah/session-hub/internal/herdr"
 	"github.com/abdallah/session-hub/internal/move"
+	"github.com/abdallah/session-hub/internal/netinfo"
 	"github.com/abdallah/session-hub/internal/resume"
 	"github.com/abdallah/session-hub/internal/rex"
 )
@@ -147,6 +148,9 @@ type watcher struct {
 	// backends lists the terminal backends this machine has, for the
 	// heartbeat to report; nil reports none. runWatcher sets it.
 	backends func() []string
+	// netInfo reads how to reach this machine, reported every heartbeat;
+	// nil sends nothing.
+	netInfo func() api.MachineNet
 	// machine is this machine's name, for the Rex liveness check; "" turns
 	// the check off. runWatcher sets it.
 	machine string
@@ -278,6 +282,7 @@ func (w *watcher) heartbeat(ctx context.Context, now time.Time) {
 	}
 	w.lastBeatOK = now
 	w.reportBackends(ctx, c, now)
+	w.reportNet(ctx, c, now)
 	w.rexBeat(ctx, c, now)
 	if w.snaps != nil {
 		w.snaps.offer(w.snapCands())
@@ -296,6 +301,17 @@ func (w *watcher) reportBackends(ctx context.Context, c *client.Client, now time
 	}
 	if err := c.PutBackends(ctx, w.backends()); err != nil {
 		w.logf(now, "backends: not reported: %s", cleanErr(err))
+	}
+}
+
+// reportNet tells the server how to reach this machine. A failure is
+// logged and retried at the next heartbeat.
+func (w *watcher) reportNet(ctx context.Context, c *client.Client, now time.Time) {
+	if w.netInfo == nil {
+		return
+	}
+	if err := c.PutMachineNet(ctx, w.netInfo()); err != nil {
+		w.logf(now, "net: not reported: %s", cleanErr(err))
 	}
 }
 
@@ -807,6 +823,7 @@ func runWatcher(ctx context.Context, stateDir, socketPath string, plain bool, ne
 	}
 	w.logPath = filepath.Join(stateDir, watcherLogFile)
 	w.backends = func() []string { return resume.Backends(socketPath) }
+	w.netInfo = netinfo.Collect
 	if cfg, err := client.LoadConfig(); err == nil {
 		w.machine = cfg.Machine
 	}

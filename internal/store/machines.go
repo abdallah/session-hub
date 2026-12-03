@@ -8,8 +8,10 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 
 	"github.com/abdallah/session-hub/internal/api"
@@ -145,7 +147,7 @@ func (s *Store) RemoveMachine(ctx context.Context, name string) error {
 
 // ListMachines returns every machine ordered by name.
 func (s *Store) ListMachines(ctx context.Context) ([]api.Machine, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, ssh_host, herdr_host, last_seen, move_key, last_poll FROM machines ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, ssh_host, herdr_host, last_seen, move_key, last_poll, net FROM machines ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -155,9 +157,15 @@ func (s *Store) ListMachines(ctx context.Context) ([]api.Machine, error) {
 	for rows.Next() {
 		var m api.Machine
 		var last, poll sql.NullString
-		var key string
-		if err := rows.Scan(&m.Name, &m.SSHHost, &m.HerdrHost, &last, &key, &poll); err != nil {
+		var key, netJSON string
+		if err := rows.Scan(&m.Name, &m.SSHHost, &m.HerdrHost, &last, &key, &poll, &netJSON); err != nil {
 			return nil, err
+		}
+		if netJSON != "" {
+			var n api.MachineNet
+			if json.Unmarshal([]byte(netJSON), &n) == nil {
+				m.Net = &n
+			}
 		}
 		if m.LastSeen, err = parseNullTS(last); err != nil {
 			return nil, err
@@ -209,4 +217,39 @@ func (s *Store) MachineByToken(ctx context.Context, token string) (Machine, erro
 		return Machine{}, err
 	}
 	return found, nil
+}
+
+// Limits on a reported api.MachineNet.
+const (
+	maxNetAddrs    = 16
+	maxNetSSHPorts = 8
+	maxIfaceLen    = 32
+)
+
+// SetMachineNet stores how to reach the machine, as its watcher reported
+// it, stamped with the server's time.
+func (s *Store) SetMachineNet(ctx context.Context, machineID int64, n api.MachineNet) error {
+	if n.Hostname != "" && !ValidHost(n.Hostname) {
+		return invalidf("hostname %q: use 1-255 letters, digits, '.', '_', or '-'", n.Hostname)
+	}
+	if len(n.Addrs) > maxNetAddrs || len(n.SSHPorts) > maxNetSSHPorts {
+		return invalidf("at most %d addrs and %d ssh_ports", maxNetAddrs, maxNetSSHPorts)
+	}
+	for _, a := range n.Addrs {
+		if _, err := netip.ParseAddr(a.IP); err != nil || len(a.Iface) > maxIfaceLen || !ValidHost(a.Iface) {
+			return invalidf("addr %q on %q: want an IP address on an interface name of at most %d characters", a.IP, a.Iface, maxIfaceLen)
+		}
+	}
+	for _, p := range n.SSHPorts {
+		if p < 1 || p > 65535 {
+			return invalidf("ssh port %d is out of range", p)
+		}
+	}
+	n.At = s.Now().UTC()
+	b, err := json.Marshal(n)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE machines SET net = ? WHERE id = ?`, string(b), machineID)
+	return err
 }

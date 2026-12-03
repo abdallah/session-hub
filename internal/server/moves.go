@@ -197,6 +197,19 @@ func (s *Server) putBackends(w http.ResponseWriter, r *http.Request, p principal
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// putMachineNet is PUT /v1/machines/self/net.
+func (s *Server) putMachineNet(w http.ResponseWriter, r *http.Request, p principal) {
+	var in api.MachineNet
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.store.SetMachineNet(r.Context(), p.machine.ID, in); err != nil {
+		s.storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // putMoveBundle is PUT /v1/moves/{id}/bundle: the source streams the sealed
 // bundle to a temp file, which is renamed into place before the move turns
 // uploaded. It wakes the target's poll.
