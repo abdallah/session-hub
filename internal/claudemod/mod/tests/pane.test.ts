@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine, Plugin } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { clean, fit, inputText, parseInbox, parseTime } from '../hooks/pane.jsx'
+import { clean, fit, identityStyle, identityTree, inputText, parseInbox, parseTime } from '../hooks/pane.jsx'
 
 type Call = { args: string[]; timeoutMs?: number }
 type Answer = { exitCode?: number; stdout?: string; stderr?: string } | 'deny'
@@ -504,5 +504,21 @@ describe('pane helpers', () => {
     expect(items[0]?.since).toBe(0)
     expect(items[0]?.sinceText).toBe('')
     expect(counts).toEqual({ blocked: 1, waiting: 0, finished: 0 })
+  })
+})
+
+describe('identity row', () => {
+  test('a session ID always gets the same icon and color, and IDs differ', () => {
+    const a = identityStyle('d7782060-b9d0-4cee-b879-41fcc7314542')
+    expect(identityStyle('d7782060-b9d0-4cee-b879-41fcc7314542')).toEqual(a)
+    const seen = new Set(['6283035b', 'e1c04e6a', '4d09e131', 'fefeaa41', '8edb07e8'].map((id) => JSON.stringify(identityStyle(id))))
+    expect(seen.size).toBeGreaterThan(1)
+    expect(a.color).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
+  test('the row waits for the session ID', () => {
+    const ui = { Box: 'Box', Text: 'Text' }
+    expect(identityTree(ui, { sessionId: '', machine: 'togh', title: '' }, 80)).toBeNull()
+    expect(identityTree(ui, { sessionId: 'd7782060-x', machine: 'togh', title: 'fixes' }, 80)).not.toBeNull()
   })
 })

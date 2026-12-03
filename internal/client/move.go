@@ -41,6 +41,11 @@ func (c *Client) PutMoveKey(ctx context.Context, publicKey string) error {
 	return c.do(ctx, http.MethodPut, "/v1/machines/self/move-key", api.MoveKeyIn{PublicKey: publicKey}, nil)
 }
 
+// PutMachineNet reports how to reach this machine.
+func (c *Client) PutMachineNet(ctx context.Context, n api.MachineNet) error {
+	return c.do(ctx, http.MethodPut, "/v1/machines/self/net", n, nil)
+}
+
 // PutBackends reports the terminal backends this machine's watcher can use.
 func (c *Client) PutBackends(ctx context.Context, backends []string) error {
 	return c.do(ctx, http.MethodPut, "/v1/machines/self/backends", api.BackendsIn{Backends: backends}, nil)

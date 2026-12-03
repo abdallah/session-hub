@@ -8,7 +8,7 @@
 
 import { atom, read, update } from 'claude-code'
 import { SESSIONHUB_BIN } from './config.js'
-import { ACTIONS, EMPTY_PANE, clean, firstLine, paneTree, parseInbox } from './pane.jsx'
+import { ACTIONS, EMPTY_PANE, clean, firstLine, identityTree, paneTree, parseInbox } from './pane.jsx'
 
 /** @typedef {import('claude-code').EngineInterface} Engine */
 /** @typedef {import('claude-code').Timer} Timer */
@@ -47,6 +47,8 @@ const PANE_BACKOFF_MS = 30_000
 const PANE_CALL_TIMEOUT_MS = 20_000
 // What the pane draws, held by the engine for the session, so a reload keeps it.
 const paneState = atom({ plugin: 'sessionhub', key: 'pane' }, EMPTY_PANE)
+// Who this session is, for the band row: set by loadIdentity.
+const whoState = atom({ plugin: 'sessionhub', key: 'who' }, { sessionId: '', machine: '', title: '' })
 
 // One loop of each kind per mod instance. `start` cancels the timers it holds
 // and bumps the generation, so an iteration still in flight from an earlier
@@ -115,9 +117,11 @@ const TITLE_MAX = 40
 async function loadIdentity($) {
   const sessionId = await $.session.id()
   const who = JSON.parse(await hubOut($, ['whoami', '--session', sessionId]))
-  let title = clean(String(who?.title ?? ''))
-  if (title.length > TITLE_MAX) title = title.slice(0, TITLE_MAX - 1) + '…'
-  identity = [clean(String(who?.machine ?? '')), sessionId.slice(0, 8), title].filter(Boolean).join(' · ')
+  const machine = clean(String(who?.machine ?? ''))
+  const fullTitle = clean(String(who?.title ?? ''))
+  const title = fullTitle.length > TITLE_MAX ? fullTitle.slice(0, TITLE_MAX - 1) + '…' : fullTitle
+  identity = [machine, sessionId.slice(0, 8), title].filter(Boolean).join(' · ')
+  await update($, whoState, () => ({ sessionId, machine, title: fullTitle }))
 }
 
 function stop() {
@@ -404,6 +408,14 @@ export function register(on) {
       onRefresh: () => paneRefreshNow($),
       onClose: () => closePane($),
     })
+  })
+
+  // The band row: this session's icon, machine, short ID and title in its
+  // color. It yields to a survey.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const tree = identityTree($.ui.resolve(e), await read($, whoState), e.props.bodyColumns)
+    return tree === null ? next(e) : tree
   })
 
   on('session.start', async ($, e, next) => {

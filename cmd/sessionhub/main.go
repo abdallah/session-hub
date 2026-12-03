@@ -52,6 +52,7 @@ commands:
   login ls | rm <name|id>       list or sign out browsers
   attach [<login-url>|<id>]     mirror a session's terminal here (Ctrl-] detaches)
   share [<id>]                  a one-time link to attach to one session
+  machines [--json]             each machine's addresses and sshd ports
   inbox [--json|--watch]        list the sessions that need you
   inbox dismiss|snooze <id>     dismiss or snooze an inbox item
   task add|ls|review|<verb> <id> manage tasks (accept, reject, start, done, drop, reopen, merge)
@@ -105,6 +106,7 @@ var routes = map[string]handler{
 	"login":              cli.RunLogin,
 	"attach":             cli.RunAttach,
 	"share":              cli.RunShare,
+	"machines":           cli.RunMachines,
 	"inbox":              cli.RunInbox,
 	"task":               cli.RunTask,
 	"note":               cli.RunNote,

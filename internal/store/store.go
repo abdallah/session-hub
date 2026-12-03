@@ -118,7 +118,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 22
+const schemaVersion = 23
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +489,12 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV23 records how to reach a machine (api.MachineNet as JSON), as its
+// watcher last reported it; empty until it reports.
+const schemaV23 = `
+ALTER TABLE machines ADD COLUMN net TEXT NOT NULL DEFAULT '';
+`
+
 // schemaV22 records the terminal backends a machine's watcher reported:
 // "herdr", "rex", "herdr,rex", or "none". Empty means it never reported, which
 // is a watcher from before this version: the herdr plugin.
@@ -666,6 +672,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 22 {
 		if _, err := tx.ExecContext(ctx, schemaV22); err != nil {
 			return fmt.Errorf("migrate schema to v22: %w", err)
+		}
+	}
+	if v < 23 {
+		if _, err := tx.ExecContext(ctx, schemaV23); err != nil {
+			return fmt.Errorf("migrate schema to v23: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
