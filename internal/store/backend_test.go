@@ -126,7 +126,7 @@ func TestMigrateV21ToV22(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"ALTER TABLE machines DROP COLUMN net", "ALTER TABLE machines DROP COLUMN backends"} {
+	for _, q := range []string{"DROP TABLE schedules", "ALTER TABLE machines DROP COLUMN net", "ALTER TABLE machines DROP COLUMN backends"} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

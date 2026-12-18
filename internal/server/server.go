@@ -41,6 +41,9 @@ type Server struct {
 	// knowledgeProposed is called with each entry a machine newly proposes;
 	// it must not block. Run sets it to the Telegram notifier.
 	knowledgeProposed func(api.Knowledge)
+	// scheduleAlert is called with each schedule that failed or is stuck; it
+	// must not block. Run sets it to the Telegram notifier.
+	scheduleAlert func(api.Schedule)
 	// moveDir holds sealed move bundles; "" turns the bundle routes off.
 	moveDir string
 	// snapshotDir holds sealed snapshots; "" turns the snapshot route off.

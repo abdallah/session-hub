@@ -89,9 +89,10 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 	defer stop()
 	// Deferred after st.Close, so it runs first: the notifier stops before
 	// the database closes, on every way out.
-	stopAlerts, onRule, onKnowledge := startAlerts(ctx, st, cfg, logger)
+	stopAlerts, onRule, onKnowledge, onSchedule := startAlerts(ctx, st, cfg, logger)
 	sessionhub.ruleAdded = onRule
 	sessionhub.knowledgeProposed = onKnowledge
+	sessionhub.scheduleAlert = onSchedule
 	defer stopAlerts()
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	sweepDone := make(chan struct{})
@@ -99,10 +100,16 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 		defer close(sweepDone)
 		sessionhub.runMoveSweeper(sweepCtx)
 	}()
-	// Runs before st.Close: the sweeper stops before the database closes.
+	schedDone := make(chan struct{})
+	go func() {
+		defer close(schedDone)
+		sessionhub.runScheduler(sweepCtx)
+	}()
+	// Runs before st.Close: both loops stop before the database closes.
 	defer func() {
 		stopSweep()
 		<-sweepDone
+		<-schedDone
 	}()
 	errc := make(chan error, len(lns))
 	for _, ln := range lns {

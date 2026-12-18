@@ -118,7 +118,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 23
+const schemaVersion = 24
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +489,35 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV24 adds schedules: prompts the server sends at a set time or on a
+// cron schedule. session_ids has no foreign key: a schedule outlives its
+// sessions. run_due to alerted describe the run in progress.
+const schemaV24 = `
+CREATE TABLE schedules (
+	id          TEXT PRIMARY KEY,         -- sch_ + 16 random bytes, base64url
+	title       TEXT NOT NULL,
+	prompt      TEXT NOT NULL,
+	cron        TEXT NOT NULL DEFAULT '', -- empty for a one-time schedule
+	tz          TEXT NOT NULL,            -- IANA name
+	session_ids TEXT NOT NULL DEFAULT '', -- comma-separated, tried in order
+	machine_id  INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE, -- where a new session starts
+	dir         TEXT NOT NULL,
+	state       TEXT NOT NULL,            -- active|done|failed
+	next_run    TEXT,
+	run_due     TEXT,                     -- NULL when no run is in progress
+	run_started TEXT,
+	attempt_id  TEXT NOT NULL DEFAULT '', -- the msg_ or st_ request that carries the run
+	alerted     INTEGER NOT NULL DEFAULT 0,
+	detail      TEXT NOT NULL DEFAULT '',
+	last_run_at TEXT,
+	last_ok     INTEGER NOT NULL DEFAULT 0,
+	last_url    TEXT NOT NULL DEFAULT '', -- Remote Control link of the last session a run started
+	created_by  TEXT NOT NULL,            -- dashboard | cli on <machine> | session <id8>
+	created_at  TEXT NOT NULL
+);
+CREATE INDEX schedules_due ON schedules(state, next_run);
+`
+
 // schemaV23 records how to reach a machine (api.MachineNet as JSON), as its
 // watcher last reported it; empty until it reports.
 const schemaV23 = `
@@ -677,6 +706,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 23 {
 		if _, err := tx.ExecContext(ctx, schemaV23); err != nil {
 			return fmt.Errorf("migrate schema to v23: %w", err)
+		}
+	}
+	if v < 24 {
+		if _, err := tx.ExecContext(ctx, schemaV24); err != nil {
+			return fmt.Errorf("migrate schema to v24: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

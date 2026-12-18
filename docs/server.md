@@ -226,6 +226,10 @@ The server compares machine tokens in constant time. It looks up a session by it
 | `POST /v1/messages/{id}/result` | machine (the message's) | `200`, the `Message` | The mod's result for a message (`MessageResultIn`). |
 | `POST /v1/machines/{name}/start` | machine, or cookie with `X-Hub-Action: start` | `202`, the `StartRequest` | Ask the machine's watcher to start a new session (`StartIn`). `404` unknown machine, `409` watcher offline, `429` at 5 pending. See [Starting sessions](#starting-sessions). |
 | `GET /v1/starts/{id}` | read | `200`, the `StartRequest` | One start request and its state. |
+| `POST /v1/schedules` | machine, or cookie with `X-Hub-Action: start` | `201`, the `Schedule` | Send a prompt at a set time or on a cron schedule (`ScheduleIn`). `400` bad time, cron, or zone, `404` unknown session or machine, `409` at 100 active. See [Schedules](#schedules). |
+| `GET /v1/schedules` | read | `200`, a list of `Schedule` | Every schedule, the next one due first. |
+| `POST /v1/schedules/{id}/run` | machine, or cookie with `X-Hub-Action: start` | `202`, the `Schedule` | Run it now. `409` while a run is in progress. |
+| `DELETE /v1/schedules/{id}` | machine, or cookie with `X-Hub-Action: start` | `204`; `404` unknown | Remove a schedule. |
 | `POST /v1/logins` | machine | `201`, `Login` | Create a one-time sign-in link (`LoginIn`). `session`, if set, limits the browser to that session; the answer carries its full ID. `400` bad name, `404` unknown session, `409` name taken, `429` at 5 unused links. |
 | `GET /v1/web-sessions` | machine | `200`, `WebSessionList` | Signed-in browsers, by name. Never a token or hash. |
 | `DELETE /v1/web-sessions/{id}` | machine | `204`; `404` unknown | Sign a browser out. |
@@ -1060,6 +1064,52 @@ If it doesn't and `trust` is not set, the request fails with `<dir> is not
 trusted by Claude on <machine>; open it once or pass --trust`, and nothing
 starts. The watcher never answers Claude's trust prompt in a pane.
 
+### Schedules
+
+A schedule is a prompt that the server sends once at a set time, or on a cron
+schedule. It is stored in the server's database and run by the server, so it
+does not depend on the session that set it. The server checks for due
+schedules at start and every 15 seconds.
+
+`POST /v1/schedules` takes `prompt` (at most 3,000 characters), an optional
+`title`, and either `at` or `cron`:
+
+- `at` is an RFC 3339 time in the future.
+- `cron` has five fields: minute, hour, day of month, month, and day of week
+  (0 to 7; 0 and 7 are Sunday). A field takes `*`, numbers, ranges, lists, and
+  steps, not names. When both day fields are restricted, either one matches.
+  `tz` is an IANA zone, UTC by default. A time that a clock change skips runs
+  at the shifted time; in the hour a clock change repeats, only the first pass
+  runs.
+- `session_ids` lists up to 5 sessions, or unique prefixes, in order of
+  preference. `machine` and `dir` are where a new session starts. Empty, they
+  come from the first session.
+
+When a schedule is due, the server does the first of these that works:
+
+1. Queue the prompt as a [message](#messages-to-sessions) to the first listed
+   session that is running, else to the session an earlier run started. A
+   message that expires because the session stays busy is sent again.
+2. Wait up to 3 minutes for a listed session that went quiet without ending.
+   After a reboot, the watchers need a moment to report their sessions.
+3. [Start a new session](#starting-sessions) on `machine` in `dir`. Claude must
+   already trust the directory.
+4. Keep trying while the machine is offline.
+
+The prompt starts with a header that names the schedule, when it was due, and
+who set it. It says so when the run is more than 5 minutes late and when the
+session is a new one.
+
+- Runs missed while the server or the machine was off become one late run, not
+  one for each missed time.
+- The handover and its record share one transaction, so a server restart
+  neither loses a run nor sends it twice.
+- A start request that no watcher claimed is tried again. One that a watcher
+  claimed is not, because Claude may be running: the run fails with an alert.
+- A one-time schedule ends `done` or `failed`. A recurring one stays `active`
+  and runs again at its next time.
+- Removing a machine removes the schedules that start sessions on it.
+
 ### Attach
 
 An attach mirrors one session's terminal to a guest (`sessionhub attach`)
@@ -1396,6 +1446,12 @@ a session is cleaned first.
   and the 10-messages-per-tick limit do not apply.
 - When alerts are off, the server sends nothing.
 
+#### Schedule alerts
+
+When alerts are on, the server sends one message when a schedule's run fails,
+and one when a run has waited 15 minutes, with the title and the reason. Each
+is one attempt with no retry; `sessionhub schedule ls` shows the same reason.
+
 #### Knowledge proposal alerts
 
 When alerts are on, `POST /v1/knowledge` from a machine sends one message
@@ -1481,7 +1537,7 @@ keys on. The server uses one connection, and every transaction starts with
 same file, such as `sessionhub machine add`, waits instead of failing with
 `SQLITE_BUSY`. The schema version is in
 `PRAGMA user_version`; the server creates the schema on first open, upgrades an
-older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`), and refuses
+older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`), and refuses
 a database from a newer version. Times are stored as UTC RFC 3339 with a
 fixed nine-digit fraction, so they also sort as text. The database directory
 is created with mode `0700`.

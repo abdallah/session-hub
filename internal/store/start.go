@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -103,20 +104,28 @@ func (s *Store) CreateStart(ctx context.Context, machine string, in api.StartIn,
 	if err := checkStartIn(in); err != nil {
 		return api.StartRequest{}, err
 	}
-	now := s.Now()
-	nowS := formatTS(now)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return api.StartRequest{}, err
 	}
 	defer tx.Rollback()
+	r, err := createStartTx(ctx, tx, machine, in, by, s.Now())
+	if err != nil {
+		return api.StartRequest{}, err
+	}
+	return r, tx.Commit()
+}
+
+// createStartTx is CreateStart inside tx, for a checked machine name and in.
+func createStartTx(ctx context.Context, tx *sql.Tx, machine string, in api.StartIn, by string, now time.Time) (api.StartRequest, error) {
+	nowS := formatTS(now)
 	if err := expireStartsTx(ctx, tx, nowS); err != nil {
 		return api.StartRequest{}, err
 	}
 	var machineID int64
 	var lastPoll sql.NullString
 	var backends string
-	err = tx.QueryRowContext(ctx, `SELECT id, last_poll, backends FROM machines WHERE name = ?`, machine).Scan(&machineID, &lastPoll, &backends)
+	err := tx.QueryRowContext(ctx, `SELECT id, last_poll, backends FROM machines WHERE name = ?`, machine).Scan(&machineID, &lastPoll, &backends)
 	if errors.Is(err, sql.ErrNoRows) {
 		return api.StartRequest{}, fmt.Errorf("%w: machine %q", ErrNotFound, machine)
 	}
@@ -153,7 +162,7 @@ func (s *Store) CreateStart(ctx context.Context, machine string, in api.StartIn,
 		r.ID, machineID, r.Dir, r.Prompt, r.Trust, r.State, r.RequestedBy, nowS, formatTS(r.ExpiresAt)); err != nil {
 		return api.StartRequest{}, err
 	}
-	return r, tx.Commit()
+	return r, nil
 }
 
 // GetStart returns start request id. An open request past expires_at reads

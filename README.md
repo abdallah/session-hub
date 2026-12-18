@@ -37,6 +37,8 @@ CLI, or a Telegram message.
 - **Start sessions anywhere.** Start a new session on any machine from the
   dashboard or `sessionhub start`, with Remote Control on, and continue it
   from your phone.
+- **Schedules.** Send a prompt at a set time or on a cron schedule. The server
+  runs it, so it still arrives after the session that set it is gone.
 - **Move sessions.** Hand a session, with its branch and uncommitted changes,
   to another machine or to a Claude Code cloud session.
 - **Claude Code mod.** Optional, with `sessionhub install-mod`: the inbox
