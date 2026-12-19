@@ -21,7 +21,7 @@ import (
 // Telegram alert timing and limits. See docs/server.md, "Telegram alerts".
 const (
 	alertEvery       = 15 * time.Second // notifier tick
-	alertGrace       = 30 * time.Second // an item younger than this never alerts
+	alertGrace       = 3 * time.Minute  // an item younger than this never alerts
 	maxAlertsPerTick = 10
 	alertLogEvery    = time.Minute // at most one failure line per minute
 	alertTitleRunes  = 120

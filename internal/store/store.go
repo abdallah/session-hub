@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -74,6 +75,7 @@ type Store struct {
 	db         *sql.DB
 	now        func() time.Time
 	staleAfter time.Duration
+	ownerRE    *regexp.Regexp // see SetOwnerNames
 	// linkSnapshot puts a snapshot's file in place as a move's bundle; see
 	// SetSnapshotLinker.
 	linkSnapshot func(moveID, sealID string) error
@@ -118,7 +120,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 26
+const schemaVersion = 27
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +491,14 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV27 adds when the user last wrote to a session, apart from automated
+// prompts. Old prompts all count as the user's, so no answered question
+// comes back.
+const schemaV27 = `
+ALTER TABLE sessions ADD COLUMN last_user_prompt_at TEXT;
+UPDATE sessions SET last_user_prompt_at = last_prompt_at;
+`
+
 // schemaV26 adds each account's own "Claude" calendar and the events there
 // that show schedules. schedule_id has no foreign key: the row outlives a
 // removed schedule until its event is deleted too.
@@ -761,6 +771,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 26 {
 		if _, err := tx.ExecContext(ctx, schemaV26); err != nil {
 			return fmt.Errorf("migrate schema to v26: %w", err)
+		}
+	}
+	if v < 27 {
+		if _, err := tx.ExecContext(ctx, schemaV27); err != nil {
+			return fmt.Errorf("migrate schema to v27: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

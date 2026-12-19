@@ -57,6 +57,7 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 	sessionhub := New(st, cfg.PublicURL, logger)
 	sessionhub.SetMoveDir(filepath.Join(filepath.Dir(cfg.DB), "moves"))
 	sessionhub.SetSnapshotDir(filepath.Join(filepath.Dir(cfg.DB), "snapshots"))
+	st.SetOwnerNames(cfg.OwnerNames)
 	sessionhub.SetRefURLs(store.RefURLs{Ticket: cfg.TaskTicketURL, MR: cfg.TaskMRURL})
 	if cfg.GoogleClientID != "" {
 		sessionhub.SetGoogle(gcal.New(cfg.GoogleClientID, string(cfg.GoogleClientSecret)))

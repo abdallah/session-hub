@@ -41,7 +41,9 @@ header {
 h1 { margin: 0; font-size: 1.25rem; }
 #updated { color: var(--muted); font-size: .8rem; }
 .who { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .85rem; }
-.who[hidden] { display: none; }
+/* Keeps its space while hidden, so the tabs below don't move under a tap. */
+.who[hidden] { display: flex; visibility: hidden; }
+@media (max-width: 639px) { .who { flex: 1 1 100%; } }
 .who strong { color: var(--fg); }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #filter {
@@ -52,7 +54,7 @@ h1 { margin: 0; font-size: 1.25rem; }
 #all { margin-left: auto; }
 #all[hidden] { display: none; }
 @media (min-width: 640px) {
-  .controls .tabs { flex: none; }
+  .controls .tabs { flex: none; grid-template-columns: repeat(5, 8.5rem); }
   #filter { flex: 1 1 200px; }
 }
 .recap, .prompt { margin: 6px 0 0; max-width: 70ch; font-size: .9rem; overflow-wrap: anywhere; }
@@ -172,7 +174,9 @@ a.open {
 }
 a.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
-.tabs { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
+/* Equal columns: a count in a label can't move the tab next to it. */
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1 1 100%; }
+.tabs .tab { min-width: 0; padding: 0 4px; white-space: nowrap; }
 .tab { color: var(--muted); border-color: var(--line); }
 .tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 button.textbtn { min-width: 0; padding: 0 10px; border-color: transparent; background: none; }
@@ -869,6 +873,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   function needsByMachine(groups) {
     var out = {};
     groups.forEach(function (g) {
+      if (g.key === "waiting_others") return;
       g.items.forEach(function (it) {
         var m = it.session && it.session.machine;
         if (m) out[m] = (out[m] || 0) + 1;
@@ -1037,12 +1042,14 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
     { key: "move_failed", label: "Move failed", icon: "\ud83d\ude9a" },
     { key: "blocked", label: "Needs you", icon: "\u270b" },
     { key: "waiting", label: "Waiting on you", icon: "\ud83d\udcac" },
-    { key: "finished", label: "Finished", icon: "\u2705" }
+    { key: "finished", label: "Finished", icon: "\u2705" },
+    { key: "waiting_others", label: "Waiting on others", icon: "\u23f3" }
   ];
 
   // inboxView groups the inbox for display, in GROUPS order, without empty
   // groups. An item is left out while pending maps its session id to its
   // own since: the page sent a dismiss or snooze for exactly that trigger.
+  // total is what needs you, so it leaves out Waiting on others.
   function inboxView(inbox, pending) {
     var items = (inbox && inbox.items) || [];
     var total = 0;
@@ -1050,7 +1057,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
       var list = items.filter(function (it) {
         return it.group === g.key && !(it.session && pending[it.session.id] === it.since);
       });
-      total += list.length;
+      if (g.key !== "waiting_others") total += list.length;
       return { key: g.key, label: g.label, icon: g.icon, items: list };
     }).filter(function (g) { return g.items.length > 0; });
     return { groups: groups, total: total };

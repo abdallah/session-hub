@@ -44,6 +44,7 @@ because a Telegram setting never stops the server.
 | `public_url` | `https://sessionhub.example.com` | The URL clients use. `sessionhub machine add` prints it. |
 | `read_token` | none | Ignored. The server logs a warning when it is set. Delete it once you no longer need to roll back to a release before web sign-in. |
 | `stale_after` | `5m` | A Go duration. A session with no write for longer than this is `stale`. |
+| `owner_names` | none | Names that mark a `waiting_on` item as yours, for example `["Sam"]`. The others go under **Waiting on others** and don't alert. See [Inbox](#inbox). |
 | `telegram_bot_token` | none | A Telegram bot token, in quotes. An unquoted token (`123456:ABC...`) is a TOML syntax error and stops the server. With `telegram_chat_id`, turns on alerts for **Move failed**, **Blocked**, and **Waiting on you** inbox items. Never logged. |
 | `telegram_chat_id` | none | The chat the alerts go to, as a quoted string (`"-1001234567890"` for a group) or an integer. Any other type turns alerts off and logs why. |
 | `task_ticket_url` | none | Link for a ticket ref in a note; `{ref}` is the ref, for example `"https://example.youtrack.cloud/issue/{ref}"`. Must be an `http` or `https` URL with a host. |
@@ -1288,13 +1289,21 @@ session that has not ended is in at most one group, the first that matches:
 |---|---|---|
 | `move_failed` | The session's latest move failed, and no prompt is later than the failure. | The move's `updated_at`. |
 | `blocked` | `agent_state` is `blocked`. | When the session became blocked (`blocked_at`), else `state_ts`, else `started_at`. |
-| `waiting` | The latest report has `waiting_on` items, and no prompt is later than the report. | The report's `ts`. |
+| `waiting` | The latest report has a `waiting_on` item for you, and you haven't sent a prompt since. | The report's `ts`. |
 | `finished` | `agent_state` is `idle` or `done`, `turn_ended_at` is set, no prompt is later than it, and it is at most 12 hours old. | `turn_ended_at`. |
+| `waiting_others` | The latest report has `waiting_on` items, none of them for you, and no prompt of any kind is later. Checked before `finished`, listed last. | The report's `ts`. |
 
 - The response is `{"items": [...], "counts": {"move_failed": n, "blocked": n,
-  "waiting": n, "finished": n}}`, sorted by group, then `since`, then session ID. Each item
-  has `group`, `since`, `waiting_on` (for `waiting` only), and `session`, the
+  "waiting": n, "finished": n, "waiting_others": n}}`, sorted by group, then `since`, then session ID. Each item
+  has `group`, `since`, `waiting_on` (for the two waiting groups only, your items first), and `session`, the
   same object as in `GET /v1/sessions`. The counts leave out hidden items.
+- A `waiting_on` item is for you when it has one of the `owner_names`, `user`,
+  `you`, or `your` in it as a whole word. Without `owner_names`, every item is
+  for you.
+- Only your own prompt answers a question. These don't count as yours:
+  background-task and subagent notices, other sessions' messages, schedules,
+  and `sessionhub send`, which sessions run too. A dashboard message does.
+- `waiting_others` never alerts, and no "needs you" total includes it.
 - Ended sessions never appear. Stale ones do, with `session.status` set to
   `stale`.
 - An item leaves on its own when its condition stops holding: the session
@@ -1441,7 +1450,7 @@ Every 15 seconds the server reads the inbox, the same list as
 `GET /v1/inbox`, and sends one message for each **Blocked** or **Waiting on
 you** item that:
 
-- is at least 30 seconds old, measured from its `since`, so a prompt you
+- is at least 3 minutes old, measured from its `since`, so a prompt you
   answer at once never alerts,
 - is not dismissed or snoozed, and
 - has a `since` later than the last alert for that session. Blocking again,
@@ -1701,6 +1710,13 @@ Schema version 6 adds two columns and one table for the inbox.
 
 To roll back to the v5 binary, restore the pre-deploy backup. The v5 binary
 refuses a version 6 database.
+
+### Who sent a prompt
+
+Schema version 27 adds `sessions.last_user_prompt_at`: the time of the newest
+prompt that isn't automated (see [Inbox](#inbox)). The upgrade copies
+`last_prompt_at` into it. To roll back to the v26 binary, restore the
+pre-deploy backup. The v26 binary refuses a version 27 database.
 
 ### Inbox alerts
 

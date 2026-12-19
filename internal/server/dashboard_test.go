@@ -281,7 +281,7 @@ func TestDashboardWrites(t *testing.T) {
 	// A 401 stops polling and shows the signed-out message.
 	for _, want := range []string{"if (auth.signedOut) { showSignedOut(); return null; }", "clearInterval(refreshTimer)",
 		"refreshTimer = setInterval(load, REFRESH_MS)", "if (signedOut) return;", "if (signedOut) return null;\n        var auth = sessionAuth", `resp.headers.get("X-Hub-Session-Name")`,
-		"whoName.textContent = auth.name", ".who[hidden] { display: none; }"} {
+		"whoName.textContent = auth.name", ".who[hidden] { display: flex; visibility: hidden; }"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}

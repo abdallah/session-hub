@@ -36,7 +36,9 @@ type Config struct {
 	// TaskTicketURL and TaskMRURL link a note's ref: {ref} is the ticket
 	// ref, {n} the merge request number. Empty means no link.
 	TaskTicketURL string
-	TaskMRURL     string
+	// OwnerNames mark a report's waiting_on items as yours.
+	OwnerNames []string
+	TaskMRURL  string
 	// GoogleClientID and GoogleClientSecret turn on Google Calendar. Both or
 	// neither must be set. See docs/server.md, "Google Calendar".
 	GoogleClientID     string
@@ -74,6 +76,7 @@ type fileConfig struct {
 	TelegramBotToken telegramString `toml:"telegram_bot_token"`
 	TelegramChatID   telegramString `toml:"telegram_chat_id"`
 	TaskTicketURL    string         `toml:"task_ticket_url"`
+	OwnerNames       []string       `toml:"owner_names"`
 	TaskMRURL        string         `toml:"task_mr_url"`
 	GoogleClientID   string         `toml:"google_client_id"`
 	GoogleSecret     string         `toml:"google_client_secret"`
@@ -141,6 +144,11 @@ func LoadConfig() (Config, error) {
 		cfg.PublicURL = fc.PublicURL
 	}
 	cfg.LegacyReadToken = fc.ReadToken != ""
+	for _, n := range fc.OwnerNames {
+		if n = strings.TrimSpace(n); n != "" {
+			cfg.OwnerNames = append(cfg.OwnerNames, n)
+		}
+	}
 	cfg.TaskTicketURL, cfg.TaskMRURL = strings.TrimSpace(fc.TaskTicketURL), strings.TrimSpace(fc.TaskMRURL)
 	for _, k := range []struct{ name, v string }{{"task_ticket_url", cfg.TaskTicketURL}, {"task_mr_url", cfg.TaskMRURL}} {
 		if k.v == "" {

@@ -34,7 +34,7 @@
   Triage is shared across browsers and machines. When herdr marks a finished
   pane seen, its **Finished** item leaves on its own.
 - A blocked session plays herdr's request sound with a notification on its
-  machine and, after 30 seconds, sends you a Telegram message if you set
+  machine and, after 3 minutes, sends you a Telegram message if you set
   that up (see [Turn on Telegram alerts](self-hosting.md#turn-on-telegram-alerts)).
 - In herdr, the plugin's **sessionhub: inbox** action, or `sessionhub plugin open-inbox`,
   opens the inbox in a pane. **j** and **k** move, **Enter** jumps to the

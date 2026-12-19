@@ -202,7 +202,7 @@ var toolDefs = []map[string]any{
 			"properties": map[string]any{
 				"done":       stringArray("What you finished since the last report."),
 				"in_flight":  stringArray("What you are working on now."),
-				"waiting_on": stringArray("What you are blocked on, for example a decision from the user."),
+				"waiting_on": stringArray("What you are blocked on. Start each item with who must act: \"user: \" for anything the user must decide or do, else the person or thing you wait for. Only the user's items alert them."),
 				"note":       map[string]any{"type": "string", "description": "Optional free-text detail."},
 			},
 			"required": []string{"done", "in_flight", "waiting_on"},

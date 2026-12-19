@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
@@ -23,12 +26,57 @@ const (
 )
 
 // inboxRank orders the groups. A session appears only in its first match.
-var inboxRank = map[string]int{api.InboxMoveFailed: 0, api.InboxBlocked: 1, api.InboxWaiting: 2, api.InboxFinished: 3}
+var inboxRank = map[string]int{api.InboxMoveFailed: 0, api.InboxBlocked: 1, api.InboxWaiting: 2, api.InboxFinished: 3, api.InboxWaitingOthers: 4}
+
+// automatedPrompts start a prompt that no person typed in the session: the
+// harness's notices, other sessions' messages, schedules, and the CLI's
+// send, which sessions run too. A dashboard message is the user's.
+var automatedPrompts = []string{
+	"<task-notification", "<agent-message", "<cross-session-message", "<system-reminder",
+	"[SYSTEM NOTIFICATION", "[Cross-session", "[sessionhub schedule ",
+	"From session ", "From the user via sessionhub (cli on ",
+}
+
+func automatedPrompt(p string) bool {
+	p = strings.TrimSpace(p)
+	return slices.ContainsFunc(automatedPrompts, func(s string) bool { return strings.HasPrefix(p, s) })
+}
+
+// SetOwnerNames sets the names that mark a waiting_on item as the owner's.
+// "user" and "you" always do. Without names, every item is the owner's. Call
+// it before serving.
+func (s *Store) SetOwnerNames(names []string) {
+	s.ownerRE = nil
+	if len(names) == 0 {
+		return
+	}
+	alts := []string{"user", "you", "your"}
+	for _, n := range names {
+		alts = append(alts, regexp.QuoteMeta(n))
+	}
+	s.ownerRE = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:` + strings.Join(alts, "|") + `)(?:[^\pL\pN]|$)`)
+}
+
+// ownerItems puts the owner's waiting_on items first and says whether there
+// are any.
+func (s *Store) ownerItems(items []string) ([]string, bool) {
+	if s.ownerRE == nil {
+		return items, true
+	}
+	var mine, others []string
+	for _, it := range items {
+		if s.ownerRE.MatchString(it) {
+			mine = append(mine, it)
+		} else {
+			others = append(others, it)
+		}
+	}
+	return append(mine, others...), len(mine) > 0
+}
 
 // classifyInbox returns x's inbox item without its session, or ok=false when
-// x needs nothing. blockedAt, stateTS, and turnEndedAt are the sessions
-// columns.
-func classifyInbox(x api.Session, blockedAt, stateTS, turnEndedAt *time.Time) (item api.InboxItem, ok bool) {
+// x needs nothing. st is its inbox columns and triage.
+func (s *Store) classifyInbox(x api.Session, st inboxState) (item api.InboxItem, ok bool) {
 	if x.EndedAt != nil {
 		return item, false
 	}
@@ -41,18 +89,29 @@ func classifyInbox(x api.Session, blockedAt, stateTS, turnEndedAt *time.Time) (i
 		// stays stable across polls so a dismiss sticks.
 		since := x.StartedAt
 		switch {
-		case blockedAt != nil:
-			since = *blockedAt
-		case stateTS != nil:
-			since = *stateTS
+		case st.blockedAt != nil:
+			since = *st.blockedAt
+		case st.stateTS != nil:
+			since = *st.stateTS
 		}
 		return api.InboxItem{Group: api.InboxBlocked, Since: since}, true
 	}
-	if r := x.LatestReport; r != nil && len(r.WaitingOn) > 0 && notAfter(x.LastPromptAt, r.TS) {
-		return api.InboxItem{Group: api.InboxWaiting, Since: r.TS, WaitingOn: r.WaitingOn}, true
+	if r := x.LatestReport; r != nil && len(r.WaitingOn) > 0 {
+		items, mine := s.ownerItems(r.WaitingOn)
+		untouched := notAfter(x.LastPromptAt, r.TS)
+		// Only the user answers the user's question. Once an automated prompt
+		// moved the session on, a dismissed question no longer hides what
+		// the session does next.
+		dismissed := st.snoozeUntil == nil && st.triagedSince != nil && !r.TS.After(*st.triagedSince)
+		switch {
+		case mine && (untouched || notAfter(st.userPromptAt, r.TS) && !dismissed):
+			return api.InboxItem{Group: api.InboxWaiting, Since: r.TS, WaitingOn: items}, true
+		case !mine && untouched:
+			return api.InboxItem{Group: api.InboxWaitingOthers, Since: r.TS, WaitingOn: items}, true
+		}
 	}
-	if (x.AgentState == "idle" || x.AgentState == "done") && turnEndedAt != nil && notAfter(x.LastPromptAt, *turnEndedAt) {
-		return api.InboxItem{Group: api.InboxFinished, Since: *turnEndedAt}, true
+	if (x.AgentState == "idle" || x.AgentState == "done") && st.turnEndedAt != nil && notAfter(x.LastPromptAt, *st.turnEndedAt) {
+		return api.InboxItem{Group: api.InboxFinished, Since: *st.turnEndedAt}, true
 	}
 	return item, false
 }
@@ -72,14 +131,34 @@ func triageHides(since time.Time, triagedSince, snoozeUntil *time.Time, now time
 
 // inboxState is what Inbox reads besides the session object.
 type inboxState struct {
-	blockedAt, stateTS, turnEndedAt, triagedSince, snoozeUntil *time.Time
+	blockedAt, stateTS, turnEndedAt, userPromptAt, triagedSince, snoozeUntil *time.Time
+}
+
+// inboxStateColumns are the columns scanInboxState reads, after its leading
+// destinations.
+const inboxStateColumns = `s.blocked_at, s.state_ts, s.turn_ended_at, s.last_user_prompt_at, t.triaged_since, t.snooze_until
+	FROM sessions s LEFT JOIN inbox_triage t ON t.session_id = s.id`
+
+func scanInboxState(sc scanner, lead ...any) (st inboxState, err error) {
+	dst := []**time.Time{&st.blockedAt, &st.stateTS, &st.turnEndedAt, &st.userPromptAt, &st.triagedSince, &st.snoozeUntil}
+	raw := make([]sql.NullString, len(dst))
+	for i := range raw {
+		lead = append(lead, &raw[i])
+	}
+	if err := sc.Scan(lead...); err != nil {
+		return st, err
+	}
+	for i, d := range dst {
+		if *d, err = parseNullTS(raw[i]); err != nil {
+			return st, err
+		}
+	}
+	return st, nil
 }
 
 // inboxStates reads the inbox columns of every session that has not ended.
 func (s *Store) inboxStates(ctx context.Context) (map[string]inboxState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.blocked_at, s.state_ts, s.turn_ended_at, t.triaged_since, t.snooze_until
-		FROM sessions s LEFT JOIN inbox_triage t ON t.session_id = s.id
-		WHERE s.ended_at IS NULL`)
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, `+inboxStateColumns+` WHERE s.ended_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -87,24 +166,8 @@ func (s *Store) inboxStates(ctx context.Context) (map[string]inboxState, error) 
 	out := map[string]inboxState{}
 	for rows.Next() {
 		var id string
-		var blocked, stateTS, turnEnded, triaged, snooze sql.NullString
-		if err := rows.Scan(&id, &blocked, &stateTS, &turnEnded, &triaged, &snooze); err != nil {
-			return nil, err
-		}
-		var st inboxState
-		if st.blockedAt, err = parseNullTS(blocked); err != nil {
-			return nil, err
-		}
-		if st.stateTS, err = parseNullTS(stateTS); err != nil {
-			return nil, err
-		}
-		if st.turnEndedAt, err = parseNullTS(turnEnded); err != nil {
-			return nil, err
-		}
-		if st.triagedSince, err = parseNullTS(triaged); err != nil {
-			return nil, err
-		}
-		if st.snoozeUntil, err = parseNullTS(snooze); err != nil {
+		st, err := scanInboxState(rows, &id)
+		if err != nil {
 			return nil, err
 		}
 		out[id] = st
@@ -137,7 +200,7 @@ func (s *Store) Inbox(ctx context.Context) (api.Inbox, error) {
 		if !ok {
 			continue // ended, or registered between the two reads
 		}
-		item, ok := classifyInbox(x, st.blockedAt, st.stateTS, st.turnEndedAt)
+		item, ok := s.classifyInbox(x, st)
 		if !ok || triageHides(item.Since, st.triagedSince, st.snoozeUntil, now) {
 			continue
 		}
@@ -158,6 +221,8 @@ func (s *Store) Inbox(ctx context.Context) (api.Inbox, error) {
 			out.Counts.Waiting++
 		case api.InboxFinished:
 			out.Counts.Finished++
+		case api.InboxWaitingOthers:
+			out.Counts.WaitingOthers++
 		}
 	}
 	sort.SliceStable(out.Items, func(i, j int) bool {
@@ -230,22 +295,11 @@ func (s *Store) autoDismissSeenTx(ctx context.Context, tx *sql.Tx, id string, no
 	if err != nil {
 		return err
 	}
-	var blocked, stateTS, turnEnded sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT blocked_at, state_ts, turn_ended_at FROM sessions WHERE id = ?`, id).
-		Scan(&blocked, &stateTS, &turnEnded); err != nil {
+	st, err := scanInboxState(tx.QueryRowContext(ctx, `SELECT `+inboxStateColumns+` WHERE s.id = ?`, id))
+	if err != nil {
 		return err
 	}
-	var st inboxState
-	if st.blockedAt, err = parseNullTS(blocked); err != nil {
-		return err
-	}
-	if st.stateTS, err = parseNullTS(stateTS); err != nil {
-		return err
-	}
-	if st.turnEndedAt, err = parseNullTS(turnEnded); err != nil {
-		return err
-	}
-	item, ok := classifyInbox(x, st.blockedAt, st.stateTS, st.turnEndedAt)
+	item, ok := s.classifyInbox(x, st)
 	if !ok || item.Group != api.InboxFinished {
 		return nil
 	}

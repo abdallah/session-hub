@@ -431,11 +431,14 @@ const (
 	InboxBlocked    = "blocked"
 	InboxWaiting    = "waiting"
 	InboxFinished   = "finished"
+	// InboxWaitingOthers is a report whose waiting_on items name somebody else
+	// than the owner. It never alerts and isn't counted as needing you.
+	InboxWaitingOthers = "waiting_others"
 )
 
 // InboxItem is one session that needs you. Since is the trigger time; a
 // dismiss or snooze hides the item until a later Since. WaitingOn is set for
-// the waiting group only.
+// the two waiting groups only.
 type InboxItem struct {
 	Group     string    `json:"group"`
 	Since     time.Time `json:"since"`
@@ -452,6 +455,8 @@ type InboxCounts struct {
 	Blocked    int `json:"blocked"`
 	Waiting    int `json:"waiting"`
 	Finished   int `json:"finished"`
+	// WaitingOthers is left out of every "needs you" total.
+	WaitingOthers int `json:"waiting_others"`
 }
 
 // Inbox is the response of GET /v1/inbox: items sorted by group, then since.
