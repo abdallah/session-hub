@@ -736,6 +736,9 @@ sessionhub calendar rm <email>
   Events with `#claude` in the title then start sessions on the machine and in
   the directory you were in, or in `--machine` and `--dir`. Run it once for
   each account; run it again for an account to change these.
+- If you allow it on Google's page, the account gets a calendar named Claude.
+  Schedules appear there, and events you add there run without `#claude`. See
+  [The Claude calendar](server.md#the-claude-calendar).
 - `ls` shows each account, how many events wait, the last error, and marked
   events that won't run.
 - `rm` disconnects an account.

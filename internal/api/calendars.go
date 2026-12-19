@@ -31,4 +31,6 @@ type Calendar struct {
 	// that will not run, with the reason.
 	Upcoming int    `json:"upcoming"`
 	Skipped  string `json:"skipped,omitempty"`
+	// Claude: the account has a Claude calendar, which session hub writes to.
+	Claude bool `json:"claude"`
 }

@@ -55,9 +55,9 @@ func TestCalendar(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 23, 7, 0, 0, 0, time.UTC)
 	f.list = []api.Calendar{{Email: "me@work.test", Machine: "tower", Dir: "/d", SyncedAt: &at, Upcoming: 2, Skipped: "\"a\": one; \"b\": two"},
-		{Email: "me@home.test", Machine: "blu", Dir: "/h", Error: "denied\x1b[31m"}}
+		{Email: "me@home.test", Machine: "blu", Dir: "/h", Error: "denied\x1b[31m", Claude: true}}
 	out, _ = run("ls")
-	for _, want := range []string{"me@work.test  2 waiting, read Wed 23 Dec 2026 07:00 UTC, sessions on tower in /d", "skipped \"b\": two", "never read", "error: denied"} {
+	for _, want := range []string{"me@work.test  2 waiting, read Wed 23 Dec 2026 07:00 UTC, sessions on tower in /d", "skipped \"b\": two", "never read", "Claude calendar: on", "Claude calendar: off", "error: denied"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ls lacks %q: %s", want, out)
 		}

@@ -118,7 +118,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 25
+const schemaVersion = 26
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +489,20 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV26 adds each account's own "Claude" calendar and the events there
+// that show schedules. schedule_id has no foreign key: the row outlives a
+// removed schedule until its event is deleted too.
+const schemaV26 = `
+ALTER TABLE calendar_accounts ADD COLUMN claude_since TEXT;                    -- when write access was granted, or NULL
+ALTER TABLE calendar_accounts ADD COLUMN claude_id TEXT NOT NULL DEFAULT '';   -- Google's calendar ID, once created
+CREATE TABLE calendar_mirrors (
+	schedule_id TEXT PRIMARY KEY,
+	email       TEXT NOT NULL REFERENCES calendar_accounts(email) ON DELETE CASCADE,
+	event_id    TEXT NOT NULL,
+	start_at    TEXT NOT NULL DEFAULT ''   -- the next_run last written to the event; empty before that
+);
+`
+
 // schemaV25 adds Google accounts and ties a schedule to the calendar event it
 // came from. refresh_token is sealed with a key derived from the OAuth client
 // secret, so a copy of the database alone cannot read a calendar.
@@ -742,6 +756,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 25 {
 		if _, err := tx.ExecContext(ctx, schemaV25); err != nil {
 			return fmt.Errorf("migrate schema to v25: %w", err)
+		}
+	}
+	if v < 26 {
+		if _, err := tx.ExecContext(ctx, schemaV26); err != nil {
+			return fmt.Errorf("migrate schema to v26: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

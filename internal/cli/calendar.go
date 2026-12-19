@@ -90,6 +90,11 @@ func (e *env) calendarLs(ctx context.Context) error {
 			read = "read " + scheduleTime(c.SyncedAt, "UTC")
 		}
 		fmt.Fprintf(e.out, "%s  %d waiting, %s, sessions on %s in %s\n", clean(c.Email, 0), c.Upcoming, read, clean(c.Machine, 0), clean(c.Dir, 0))
+		if c.Claude {
+			fmt.Fprintln(e.out, "    Claude calendar: on")
+		} else {
+			fmt.Fprintln(e.out, "    Claude calendar: off; run sessionhub calendar add for this account to get one")
+		}
 		if c.Error != "" {
 			fmt.Fprintf(e.out, "    error: %s\n", clean(c.Error, 0))
 		}
