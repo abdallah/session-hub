@@ -42,6 +42,7 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub move --status <move-id>` | Print where a move is. |
 | `sessionhub move-key` | Print this machine's move key fingerprint (16 hex characters), creating the key if there is none. |
 | `sessionhub start <machine> [--dir D] [--trust] [-m "<prompt>"]` | Start a new Claude session on `<machine>`, with Remote Control on, in a new herdr workspace or Rex session, and print its link. See below. |
+| `sessionhub calendar [ls]\|add\|rm` | Connect Google accounts, whose `#claude` events send prompts. See below. |
 | `sessionhub schedule add\|ls\|show\|run\|rm` | Send a prompt at a set time or on a cron schedule, also after this session ends. See below. |
 | `sessionhub resume [--force] [--remote-control] <id-prefix>` | Get back into a session. See below. `--force` starts a session the server reports `live` or `blocked` even though no pane runs it to focus. `--remote-control` starts Claude with Remote Control on. Flags go before the prefix. |
 | `sessionhub resume --pick [--force] [--remote-control]` | Numbered list of this machine's sessions (live first, then newest; at most 30). Type a number, then the same logic as `sessionhub resume`. Empty input cancels. |
@@ -722,6 +723,25 @@ sessionhub schedule add "0 9 * * 1-5" --tz Europe/Athens -m "Summarize failed pi
   failed. A one-time schedule that you run early does not run again at its set
   time.
 - `show`, `run`, and `rm` take a unique prefix of the ID.
+
+## `sessionhub calendar`
+
+```
+sessionhub calendar [ls]
+sessionhub calendar add [--machine M] [--dir D]
+sessionhub calendar rm <email>
+```
+
+- `add` prints a Google link. Open it in any browser and pick the account.
+  Events with `#claude` in the title then start sessions on the machine and in
+  the directory you were in, or in `--machine` and `--dir`. Run it once for
+  each account; run it again for an account to change these.
+- `ls` shows each account, how many events wait, the last error, and marked
+  events that won't run.
+- `rm` disconnects an account.
+
+The server needs a Google client first: see
+[Google Calendar](server.md#google-calendar).
 
 ## `sessionhub digest`
 

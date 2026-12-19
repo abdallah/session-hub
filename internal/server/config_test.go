@@ -196,3 +196,27 @@ func TestLoadConfigTaskURLs(t *testing.T) {
 		t.Errorf("%+v %v", cfg, err)
 	}
 }
+
+func TestGoogleConfig(t *testing.T) {
+	for toml, ok := range map[string]bool{
+		"google_client_id = \"cid\"\ngoogle_client_secret = \"shh\"\n": true,
+		"google_client_id = \"cid\"\n":                                 false,
+		"google_client_secret = \"shh\"\n":                             false,
+	} {
+		path := filepath.Join(t.TempDir(), "server.toml")
+		if err := os.WriteFile(path, []byte(toml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SESSIONHUB_SERVER_CONFIG", path)
+		cfg, err := LoadConfig()
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", toml, err)
+		}
+		if ok && (cfg.GoogleClientID != "cid" || string(cfg.GoogleClientSecret) != "shh") {
+			t.Errorf("%q: %+v", toml, cfg)
+		}
+		if s := fmt.Sprintf("%+v %v", cfg, err); strings.Contains(s, "shh") {
+			t.Errorf("the secret is printed: %s", s)
+		}
+	}
+}

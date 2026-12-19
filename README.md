@@ -38,7 +38,8 @@ CLI, or a Telegram message.
   dashboard or `sessionhub start`, with Remote Control on, and continue it
   from your phone.
 - **Schedules.** Send a prompt at a set time or on a cron schedule. The server
-  runs it, so it still arrives after the session that set it is gone.
+  runs it, so it still arrives after the session that set it is gone. Events
+  marked `#claude` in your Google calendars can send prompts too.
 - **Move sessions.** Hand a session, with its branch and uncommitted changes,
   to another machine or to a Claude Code cloud session.
 - **Claude Code mod.** Optional, with `sessionhub install-mod`: the inbox

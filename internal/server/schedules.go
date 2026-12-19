@@ -39,8 +39,8 @@ func (s *Server) stepSchedules(ctx context.Context) {
 		}
 		if st.Alert {
 			s.log.Printf("schedules: %s: %s", st.Schedule.ID, st.Schedule.Detail)
-			if s.scheduleAlert != nil {
-				s.scheduleAlert(st.Schedule)
+			if s.notice != nil {
+				s.notice(scheduleMessage(st.Schedule))
 			}
 		}
 	}

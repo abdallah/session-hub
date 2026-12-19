@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/gcal"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -41,9 +42,11 @@ type Server struct {
 	// knowledgeProposed is called with each entry a machine newly proposes;
 	// it must not block. Run sets it to the Telegram notifier.
 	knowledgeProposed func(api.Knowledge)
-	// scheduleAlert is called with each schedule that failed or is stuck; it
+	// notice is called with an alert text about a schedule or a calendar; it
 	// must not block. Run sets it to the Telegram notifier.
-	scheduleAlert func(api.Schedule)
+	notice func(string)
+	// google reads Google calendars; nil turns them off.
+	google *gcal.Client
 	// moveDir holds sealed move bundles; "" turns the bundle routes off.
 	moveDir string
 	// snapshotDir holds sealed snapshots; "" turns the snapshot route off.

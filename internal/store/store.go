@@ -118,7 +118,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 24
+const schemaVersion = 25
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +489,32 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV25 adds Google accounts and ties a schedule to the calendar event it
+// came from. refresh_token is sealed with a key derived from the OAuth client
+// secret, so a copy of the database alone cannot read a calendar.
+const schemaV25 = `
+CREATE TABLE calendar_accounts (
+	email         TEXT PRIMARY KEY,
+	refresh_token TEXT NOT NULL,           -- sealed, base64
+	machine_id    INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE, -- where sessions start
+	dir           TEXT NOT NULL,
+	created_at    TEXT NOT NULL,
+	synced_at     TEXT,
+	error         TEXT NOT NULL DEFAULT '',
+	alerted       INTEGER NOT NULL DEFAULT 0,
+	skipped       TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE calendar_links (
+	state_hash TEXT PRIMARY KEY,           -- SHA-256 hex of the OAuth state
+	machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	dir        TEXT NOT NULL,
+	expires_at TEXT NOT NULL
+);
+ALTER TABLE schedules ADD COLUMN account TEXT NOT NULL DEFAULT '';  -- calendar_accounts.email, or empty
+ALTER TABLE schedules ADD COLUMN event_id TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX schedules_event ON schedules(account, event_id) WHERE account != '';
+`
+
 // schemaV24 adds schedules: prompts the server sends at a set time or on a
 // cron schedule. session_ids has no foreign key: a schedule outlives its
 // sessions. run_due to alerted describe the run in progress.
@@ -711,6 +737,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 24 {
 		if _, err := tx.ExecContext(ctx, schemaV24); err != nil {
 			return fmt.Errorf("migrate schema to v24: %w", err)
+		}
+	}
+	if v < 25 {
+		if _, err := tx.ExecContext(ctx, schemaV25); err != nil {
+			return fmt.Errorf("migrate schema to v25: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

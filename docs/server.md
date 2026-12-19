@@ -47,6 +47,7 @@ because a Telegram setting never stops the server.
 | `telegram_bot_token` | none | A Telegram bot token, in quotes. An unquoted token (`123456:ABC...`) is a TOML syntax error and stops the server. With `telegram_chat_id`, turns on alerts for **Move failed**, **Blocked**, and **Waiting on you** inbox items. Never logged. |
 | `telegram_chat_id` | none | The chat the alerts go to, as a quoted string (`"-1001234567890"` for a group) or an integer. Any other type turns alerts off and logs why. |
 | `task_ticket_url` | none | Link for a ticket ref in a note; `{ref}` is the ref, for example `"https://example.youtrack.cloud/issue/{ref}"`. Must be an `http` or `https` URL with a host. |
+| `google_client_id`, `google_client_secret` | none | The OAuth client for [Google Calendar](#google-calendar). Set both or neither. The secret is never logged. |
 | `task_mr_url` | none | Link for a merge request ref (`!NNNN`) in a note; `{n}` is the number. Same rules. |
 
 Example:
@@ -228,6 +229,10 @@ The server compares machine tokens in constant time. It looks up a session by it
 | `GET /v1/starts/{id}` | read | `200`, the `StartRequest` | One start request and its state. |
 | `POST /v1/schedules` | machine, or cookie with `X-Hub-Action: start` | `201`, the `Schedule` | Send a prompt at a set time or on a cron schedule (`ScheduleIn`). `400` bad time, cron, or zone, `404` unknown session or machine, `409` at 100 active. See [Schedules](#schedules). |
 | `GET /v1/schedules` | read | `200`, a list of `Schedule` | Every schedule, the next one due first. |
+| `POST /v1/calendars` | machine | `201`, a `CalendarLink` | A one-time Google link that connects an account (`CalendarIn`: `machine` and `dir`). `404` unknown machine, `409` when Google Calendar is off. |
+| `GET /v1/calendars` | read | `200`, a list of `Calendar` | The connected accounts. Never a token. |
+| `DELETE /v1/calendars/{email}` | machine | `204`; `404` unknown | Disconnect an account, drop its waiting schedules, and ask Google to end the access. |
+| `GET /google/callback` | none; needs the link's one-time `state` | `200`, a page | Where Google sends the browser after the consent page. |
 | `POST /v1/schedules/{id}/run` | machine, or cookie with `X-Hub-Action: start` | `202`, the `Schedule` | Run it now. `409` while a run is in progress. |
 | `DELETE /v1/schedules/{id}` | machine, or cookie with `X-Hub-Action: start` | `204`; `404` unknown | Remove a schedule. |
 | `POST /v1/logins` | machine | `201`, `Login` | Create a one-time sign-in link (`LoginIn`). `session`, if set, limits the browser to that session; the answer carries its full ID. `400` bad name, `404` unknown session, `409` name taken, `429` at 5 unused links. |
@@ -1110,6 +1115,50 @@ session is a new one.
   and runs again at its next time.
 - Removing a machine removes the schedules that start sessions on it.
 
+### Google Calendar
+
+A calendar event with `#claude` in its title sends its description to Claude
+when the event starts. You can connect any number of Google accounts, each
+with its own machine and directory for new sessions.
+
+Set it up once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project and enable the Google Calendar API.
+2. Under **Google Auth Platform**, set up the consent screen. Pick **External**
+   to connect accounts from different organizations.
+3. Under **Audience**, select **Publish app**. In **Testing** status, each
+   sign-in expires after 7 days. Accounts then see a warning that Google hasn't
+   verified the app; a Workspace administrator can block such apps.
+4. Under **Clients**, create a client of type **Web application** with the
+   authorized redirect URI `<public_url>/google/callback`.
+5. Put `google_client_id` and `google_client_secret` in `server.toml`, and
+   restart the server.
+6. For each account, run `sessionhub calendar add`, open the link in any
+   browser, and pick the account.
+
+What the server does:
+
+- It reads each account's primary calendar every 2 minutes, with a scope that
+  can only read events on calendars the account owns.
+- Each marked event in the next 7 days becomes a [schedule](#schedules), so
+  retries, alerts, and late runs work the same, and an event still runs while
+  Google can't be reached. Each instance of a recurring event runs on its own.
+- Moving, editing, or deleting an event before it starts changes its
+  schedule. After it ran, changes do nothing. An event added after its start
+  runs if it started at most 15 minutes ago.
+- A run starts a new session. Claude must already trust the directory.
+- `sessionhub schedule rm` cancels one event without changing the calendar.
+
+A marked event is skipped, and `sessionhub calendar ls` says why, when someone
+else created it, when its guests can edit it, when it is an all-day event, or
+when it isn't a regular event. Otherwise an invitation could instruct Claude.
+Anyone you gave write access to your calendar can still edit your events.
+
+Refresh tokens are sealed in the database with a key derived from
+`google_client_secret`. After you change that secret, connect each account
+again.
+
 ### Attach
 
 An attach mirrors one session's terminal to a guest (`sessionhub attach`)
@@ -1446,6 +1495,12 @@ a session is cleaned first.
   and the 10-messages-per-tick limit do not apply.
 - When alerts are off, the server sends nothing.
 
+#### Calendar alerts
+
+When alerts are on, the server sends one message when Google no longer accepts
+an account's sign-in, and one when an account could not be read for an hour.
+`sessionhub calendar ls` shows the same error.
+
 #### Schedule alerts
 
 When alerts are on, the server sends one message when a schedule's run fails,
@@ -1537,7 +1592,7 @@ keys on. The server uses one connection, and every transaction starts with
 same file, such as `sessionhub machine add`, waits instead of failing with
 `SQLITE_BUSY`. The schema version is in
 `PRAGMA user_version`; the server creates the schema on first open, upgrades an
-older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`), and refuses
+older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`; version 25 adds `calendar_accounts`, `calendar_links`, and `schedules.account` and `schedules.event_id`), and refuses
 a database from a newer version. Times are stored as UTC RFC 3339 with a
 fixed nine-digit fraction, so they also sort as text. The database directory
 is created with mode `0700`.
