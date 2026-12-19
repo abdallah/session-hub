@@ -135,7 +135,7 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if s.google == nil {
-		again(http.StatusConflict, "Google Calendar is off on this server.")
+		s.writeLoginPage(w, http.StatusConflict, loginPage{Message: "Google Calendar is off on this server."})
 		return
 	}
 	machineID, dir, err := s.store.UseCalendarLink(r.Context(), q.Get("state"))

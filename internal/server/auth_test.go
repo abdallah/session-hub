@@ -507,6 +507,16 @@ func TestAuthMatrix(t *testing.T) {
 					failures++
 					t.Errorf("GET / with %s changed state", tk.name)
 				}
+			} else if code >= 400 && rt.path == calendarCallback {
+				// Google sends a browser here, so its errors are pages too.
+				if ct := h.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+					failures++
+					t.Errorf("%s %s with %s: error Content-Type %q", rt.method, rt.path, tk.name, ct)
+				}
+				if after := e.snapshot(); after != before {
+					failures++
+					t.Errorf("%s %s with %s was rejected but changed state", rt.method, rt.path, tk.name)
+				}
 			} else if code >= 400 {
 				var ae api.Error
 				if err := json.Unmarshal(body, &ae); err != nil || ae.Error == "" {
