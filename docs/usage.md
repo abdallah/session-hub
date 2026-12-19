@@ -75,6 +75,9 @@
   whichever answer comes first wins. sessionhub never adds an "always allow" rule.
   To keep a machine out of this, add `remote_permissions = false` to
   `~/.config/sessionhub/config.toml`.
+- `sessionhub schedule add "<time or cron>" -m "<prompt>"` sends a prompt
+  later or on a schedule, to this session or to a new one if it is gone. See
+  [`docs/cli.md`](cli.md#sessionhub-schedule).
 - **New session** on the dashboard's Sessions tab, or
   `sessionhub start <machine> --dir <dir> [--trust] [-m "<first prompt>"]`,
   starts a new Claude session on any machine whose watcher runs, with Remote

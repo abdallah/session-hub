@@ -439,6 +439,7 @@ func (e *env) moveRows() string {
 		`SELECT 'move|' || id || '|' || state || '|' || detail || '|' || bundle_size || '|' || COALESCE(source_closed_at, '') FROM moves ORDER BY id`,
 		`SELECT 'key|' || name || '|' || move_key FROM machines ORDER BY name`,
 		`SELECT 'start|' || id || '|' || state || '|' || dir || '|' || url FROM start_requests ORDER BY id`,
+		`SELECT 'schedule|' || id || '|' || state || '|' || COALESCE(run_due, '') FROM schedules ORDER BY id`,
 	} {
 		rows, err := db.Query(q)
 		if err != nil {

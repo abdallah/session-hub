@@ -42,6 +42,7 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub move --status <move-id>` | Print where a move is. |
 | `sessionhub move-key` | Print this machine's move key fingerprint (16 hex characters), creating the key if there is none. |
 | `sessionhub start <machine> [--dir D] [--trust] [-m "<prompt>"]` | Start a new Claude session on `<machine>`, with Remote Control on, in a new herdr workspace or Rex session, and print its link. See below. |
+| `sessionhub schedule add\|ls\|show\|run\|rm` | Send a prompt at a set time or on a cron schedule, also after this session ends. See below. |
 | `sessionhub resume [--force] [--remote-control] <id-prefix>` | Get back into a session. See below. `--force` starts a session the server reports `live` or `blocked` even though no pane runs it to focus. `--remote-control` starts Claude with Remote Control on. Flags go before the prefix. |
 | `sessionhub resume --pick [--force] [--remote-control]` | Numbered list of this machine's sessions (live first, then newest; at most 30). Type a number, then the same logic as `sessionhub resume`. Empty input cancels. |
 | `sessionhub remote-control <id-prefix>` | Turn on Claude Code Remote Control for a session. See below. `-h` or `--help` prints the usage. |
@@ -691,6 +692,36 @@ started on tower: https://claude.ai/code/session_01... (started in a new herdr w
   and 130 when you press Ctrl+C, which stops following but not the start.
 - A machine whose watcher is offline, an unknown machine, or a machine with
   `remote_start = false` refuses with the reason.
+
+## `sessionhub schedule`
+
+```
+sessionhub schedule [ls] [--all]
+sessionhub schedule add "<when>" -m "<prompt>" [--title T] [--tz ZONE]
+    [--session ID[,ID...] | --new] [--machine M] [--dir D]
+sessionhub schedule show|run|rm <id>
+```
+
+The server keeps and runs schedules, so one outlives the session that set it.
+[Schedules](server.md#schedules) describes what happens when one is due.
+
+```sh
+sessionhub schedule add "2026-12-23 08:23" -m "Check the resize"
+sessionhub schedule add "0 9 * * 1-5" --tz Europe/Athens -m "Summarize failed pipelines"
+```
+
+- `<when>` is a time or a five-field cron expression, in quotes. Both are in
+  UTC unless you pass `--tz`.
+- Inside a Claude session, the prompt goes back to that session, or to a new
+  one in the same directory if it is gone. `--session` picks other sessions,
+  and `--new` always starts a new one.
+- In a plain shell, the prompt starts a new session on this machine in the
+  current directory. `--machine` with `--dir` picks another place.
+- `ls` leaves out one-time schedules that ran; `--all` shows them.
+- `run` starts a run within 15 seconds, also for a one-time schedule that
+  failed. A one-time schedule that you run early does not run again at its set
+  time.
+- `show`, `run`, and `rm` take a unique prefix of the ID.
 
 ## `sessionhub digest`
 

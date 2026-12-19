@@ -35,10 +35,11 @@ type env struct {
 	notes noteAPI
 	queue noteQueue
 	// getenv reads the environment; sessionhub note takes the session from it.
-	getenv  func(string) string
-	actions actionsAPI
-	moves   moveAPI
-	starts  startAPI
+	getenv    func(string) string
+	actions   actionsAPI
+	moves     moveAPI
+	starts    startAPI
+	schedules scheduleAPI
 	// machines lists the machines for sessionhub machines.
 	machines machinesAPI
 	// getwd is the current directory, the default for sessionhub start on
@@ -73,7 +74,7 @@ func defaultEnv() (*env, error) {
 		return nil, err
 	}
 	c.SetTimeout(client.InteractiveTimeout)
-	return &env{cfg: cfg, api: c, login: c, inbox: c, tasks: c, notes: c, queue: client.DefaultQueue(), getenv: os.Getenv, actions: c, moves: c, starts: c, machines: c, getwd: os.Getwd, pause: time.Sleep, width: termWidth, out: os.Stdout, now: time.Now,
+	return &env{cfg: cfg, api: c, login: c, inbox: c, tasks: c, notes: c, queue: client.DefaultQueue(), getenv: os.Getenv, actions: c, moves: c, starts: c, schedules: c, machines: c, getwd: os.Getwd, pause: time.Sleep, width: termWidth, out: os.Stdout, now: time.Now,
 		isTerminal:    func() bool { return isTerminal(os.Stdin.Fd()) && isTerminal(os.Stdout.Fd()) },
 		in:            os.Stdin,
 		stdinTerminal: func() bool { return isTerminal(os.Stdin.Fd()) }}, nil

@@ -220,6 +220,14 @@ func TestAuthMatrix(t *testing.T) {
 	editTitle := "edited"
 	usagePct, usageCost := 37, 0.42
 
+	newSchedule := func() string {
+		t.Helper()
+		x, err := e.st.AddSchedule(ctx, api.ScheduleIn{Prompt: "matrix", Cron: "0 9 * * *", SessionIDs: []string{sid1}}, "dashboard")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.ID
+	}
 	cases := map[string]authCase{
 		"POST /v1/sessions/{id}/blocked-on": {fresh: freshBlocked, body: api.BlockedOnIn{Text: "Question: Which one?"}, ok: 200, okB: 409},
 		"PUT /v1/sessions/{id}/usage": {path: "/v1/sessions/" + sid1 + "/usage",
@@ -277,7 +285,12 @@ func TestAuthMatrix(t *testing.T) {
 		"GET /v1/moves/{id}": {path: "/v1/moves/" + downloadID, ok: 200},
 		"POST /v1/machines/{name}/start": {path: "/v1/machines/tower/start",
 			body: api.StartIn{Dir: "~/Code/app", Prompt: "hello"}, ok: 202},
-		"GET /v1/starts/{id}": {path: "/v1/starts/" + started.ID, ok: 200},
+		"GET /v1/schedules": {path: "/v1/schedules", ok: 200},
+		"POST /v1/schedules": {path: "/v1/schedules",
+			body: api.ScheduleIn{Prompt: "matrix", Cron: "0 9 * * *", SessionIDs: []string{sid1}}, ok: 201},
+		"POST /v1/schedules/{id}/run": {fresh: func() string { return "/v1/schedules/" + newSchedule() + "/run" }, ok: 202},
+		"DELETE /v1/schedules/{id}":   {fresh: func() string { return "/v1/schedules/" + newSchedule() }, ok: 204},
+		"GET /v1/starts/{id}":         {path: "/v1/starts/" + started.ID, ok: 200},
 		"PUT /v1/moves/{id}/bundle": {fresh: func() string { return "/v1/moves/" + packed() + "/bundle" },
 			body: []byte("sealed bundle"), ok: 200, okB: 409},
 		"PUT /v1/sessions/{id}/snapshots/{machine}": {fresh: func() string { return "/v1/sessions/" + movable(e.tokA) + "/snapshots/bluebox" },

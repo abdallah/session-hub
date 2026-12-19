@@ -64,6 +64,7 @@ type notifier struct {
 	ticked    bool                 // the first tick has read the inbox
 	rules     chan api.Instruction // rules added, waiting for a rule-added alert
 	proposals chan api.Knowledge   // knowledge proposed, waiting for an alert
+	schedules chan api.Schedule    // schedules that failed or are stuck, waiting for an alert
 }
 
 // rejectedError is a Bot API answer other than success or HTTP 429: the
@@ -87,6 +88,7 @@ func newNotifier(st alertStore, cfg Config, logger *log.Logger) *notifier {
 		log:       logger,
 		rules:     make(chan api.Instruction, ruleQueueSize),
 		proposals: make(chan api.Knowledge, ruleQueueSize),
+		schedules: make(chan api.Schedule, ruleQueueSize),
 	}
 }
 
@@ -96,14 +98,14 @@ func newNotifier(st alertStore, cfg Config, logger *log.Logger) *notifier {
 //
 // onRule hands a stored rule to the notifier without blocking. It does
 // nothing when alerts are off.
-func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Logger) (stop func(), onRule func(api.Instruction), onKnowledge func(api.Knowledge)) {
+func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Logger) (stop func(), onRule func(api.Instruction), onKnowledge func(api.Knowledge), onSchedule func(api.Schedule)) {
 	if cfg.TelegramProblem != "" {
 		logger.Printf("telegram alerts are off: %s", cfg.TelegramProblem)
-		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}
+		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}, func(api.Schedule) {}
 	}
 	if !cfg.AlertsEnabled() {
 		logger.Printf("telegram alerts are off: set telegram_bot_token and telegram_chat_id in server.toml to turn them on")
-		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}
+		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}, func(api.Schedule) {}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	n := newNotifier(st, cfg, logger)
@@ -118,7 +120,7 @@ func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Log
 	return func() {
 		cancel()
 		<-done
-	}, n.enqueueRule, n.enqueueKnowledge
+	}, n.enqueueRule, n.enqueueKnowledge, n.enqueueSchedule
 }
 
 // run ticks at once, then on every tick, until ctx ends.
@@ -134,6 +136,8 @@ func (n *notifier) run(ctx context.Context, ticks <-chan time.Time) {
 			n.sendRule(ctx, r)
 		case k := <-n.proposals:
 			n.sendKnowledge(ctx, k)
+		case x := <-n.schedules:
+			n.sendSchedule(ctx, x)
 		}
 	}
 }
@@ -466,4 +470,46 @@ func knowledgeMessage(k api.Knowledge, publicURL string) (string, []inlineButton
 		"proposed by " + termtext.Clean(k.CreatedBy, 0) + " · entry " + strconv.FormatInt(k.ID, 10),
 	}
 	return strings.Join(lines, "\n"), []inlineButton{{Text: "Open knowledge", URL: publicURL + "/#knowledge"}}
+}
+
+// enqueueSchedule hands a failed or stuck schedule to the notifier. It never
+// blocks: when the queue is full it drops the alert and logs one line.
+func (n *notifier) enqueueSchedule(x api.Schedule) {
+	select {
+	case n.schedules <- x:
+	default:
+		n.logf(context.Background(), n.st.Now(), "telegram alerts: too many schedule alerts waiting, dropped the alert for %s", x.ID)
+	}
+}
+
+// sendSchedule sends the alert for one schedule: one attempt, no retry.
+// `sessionhub schedule ls` shows the same detail.
+func (n *notifier) sendSchedule(ctx context.Context, x api.Schedule) {
+	now := n.st.Now()
+	if now.Before(n.notBefore) {
+		n.logf(ctx, now, "telegram alerts: waiting out HTTP 429, no alert for schedule %s", x.ID)
+		return
+	}
+	retry, err := n.send(ctx, scheduleMessage(x), nil)
+	if err == nil {
+		return
+	}
+	if retry > 0 {
+		n.notBefore = now.Add(retry)
+	}
+	n.logf(ctx, now, "telegram alerts: send failed for the alert for schedule %s: %v", x.ID, err)
+}
+
+// scheduleMessage is the text for a schedule that failed, or whose run is
+// still waiting. A session can write the title, so it is cleaned.
+func scheduleMessage(x api.Schedule) string {
+	head, tail := "⏰ Schedule failed: ", "Run it again: sessionhub schedule run "
+	if x.RunDue != nil {
+		head, tail = "⏰ Schedule still waiting: ", "It keeps trying. To stop it: sessionhub schedule rm "
+	}
+	return strings.Join([]string{
+		head + termtext.Clean(x.Title, alertTitleRunes),
+		termtext.Clean(x.Detail, alertDetailRunes),
+		tail + x.ID[:min(12, len(x.ID))],
+	}, "\n")
 }
