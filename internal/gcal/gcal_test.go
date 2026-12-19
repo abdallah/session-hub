@@ -33,7 +33,7 @@ func TestMarkedAndText(t *testing.T) {
 }
 
 func TestRefusal(t *testing.T) {
-	if why := ownEvent("#claude x", "").Refusal(); why != "" {
+	if why := ownEvent("#claude x", "").Refusal("me@x.test"); why != "" {
 		t.Fatalf("own event refused: %s", why)
 	}
 	for name, edit := range map[string]func(*Event){
@@ -45,7 +45,7 @@ func TestRefusal(t *testing.T) {
 		"all day":              func(e *Event) { e.Start.DateTime = time.Time{} },
 	} {
 		e := ownEvent("#claude x", "")
-		if edit(&e); e.Refusal() == "" {
+		if edit(&e); e.Refusal("me@x.test") == "" {
 			t.Errorf("%s was accepted", name)
 		}
 	}

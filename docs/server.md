@@ -1132,9 +1132,11 @@ Set it up once:
    verified the app; a Workspace administrator can block such apps.
 4. Under **Clients**, create a client of type **Web application** with the
    authorized redirect URI `<public_url>/google/callback`.
-5. Put `google_client_id` and `google_client_secret` in `server.toml`, and
+5. Under **Data access**, add the scopes `openid`, `userinfo.email`,
+   `calendar.events.owned.readonly`, and `calendar.app.created`.
+6. Put `google_client_id` and `google_client_secret` in `server.toml`, and
    restart the server.
-6. For each account, run `sessionhub calendar add`, open the link in any
+7. For each account, run `sessionhub calendar add`, open the link in any
    browser, and pick the account.
 
 What the server does:
@@ -1154,6 +1156,29 @@ A marked event is skipped, and `sessionhub calendar ls` says why, when someone
 else created it, when its guests can edit it, when it is an all-day event, or
 when it isn't a regular event. Otherwise an invitation could instruct Claude.
 Anyone you gave write access to your calendar can still edit your events.
+
+#### The Claude calendar
+
+When you grant `calendar.app.created`, the server creates a calendar named
+Claude in the account. The scope lets it change events on that calendar only;
+your own calendars stay read-only. The calendar works in both directions, each
+time the server reads the account:
+
+- **Your events there** run like marked events, without `#claude`. The same
+  rules decide what is skipped.
+- **Schedules** that did not come from a calendar appear there, with the prompt
+  as the description. With several accounts, the first one to get a Claude
+  calendar shows them. The prompts are stored at Google.
+- Move the event of a one-time schedule to change its time. Delete it to
+  cancel the schedule.
+- A recurring schedule has one event, for its next run. Delete it to skip that
+  run. Moving it has no effect.
+- Changes to the title or description of these events are not read.
+
+Only an answer from Google that the event is gone cancels a run; a failed read
+never does. If you delete the whole calendar, the schedules stay, and
+`sessionhub calendar add` makes a new calendar. After `sessionhub calendar rm`,
+delete the calendar in Google yourself.
 
 Refresh tokens are sealed in the database with a key derived from
 `google_client_secret`. After you change that secret, connect each account
@@ -1592,7 +1617,7 @@ keys on. The server uses one connection, and every transaction starts with
 same file, such as `sessionhub machine add`, waits instead of failing with
 `SQLITE_BUSY`. The schema version is in
 `PRAGMA user_version`; the server creates the schema on first open, upgrades an
-older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`; version 25 adds `calendar_accounts`, `calendar_links`, and `schedules.account` and `schedules.event_id`), and refuses
+older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`; version 25 adds `calendar_accounts`, `calendar_links`, and `schedules.account` and `schedules.event_id`; version 26 adds `calendar_mirrors`, `calendar_accounts.claude_since` and `calendar_accounts.claude_id`), and refuses
 a database from a newer version. Times are stored as UTC RFC 3339 with a
 fixed nine-digit fraction, so they also sort as text. The database directory
 is created with mode `0700`.

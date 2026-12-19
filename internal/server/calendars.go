@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -151,7 +152,7 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, "Google did not grant access: "+termtext.Clean(q.Get("error"), 100))
 		return
 	}
-	email, token, err := s.google.Exchange(r.Context(), q.Get("code"), s.publicURL+calendarCallback)
+	email, token, write, err := s.google.Exchange(r.Context(), q.Get("code"), s.publicURL+calendarCallback)
 	if err != nil {
 		s.log.Printf("calendar: connect: %v", err)
 		again(http.StatusBadGateway, "The account is not connected: "+termtext.Clean(err.Error(), 200))
@@ -159,14 +160,18 @@ func (s *Server) googleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	sealed, err := s.sealToken(email, token)
 	if err == nil {
-		err = s.store.PutCalendar(r.Context(), email, sealed, machineID, dir)
+		err = s.store.PutCalendar(r.Context(), email, sealed, machineID, dir, write)
 	}
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
 	s.log.Printf("calendar: connected %s", termtext.Clean(email, 0))
-	s.writeLoginPage(w, http.StatusOK, loginPage{Message: "Connected " + email + ". Events with #claude in the title now send their description to Claude when they start. You can close this page."})
+	claude := "It has no Claude calendar, because you did not grant that access."
+	if write {
+		claude = "A calendar named Claude appears in this account within 2 minutes."
+	}
+	s.writeLoginPage(w, http.StatusOK, loginPage{Message: "Connected " + email + ". Events with #claude in the title now send their description to Claude when they start. " + claude + " You can close this page."})
 }
 
 // runCalendars reads every account's calendar at once, then every
@@ -227,17 +232,28 @@ func (s *Server) syncCalendar(ctx context.Context, a store.CalendarToken) error 
 	}
 	now := s.store.Now()
 	until := now.Add(calendarAhead)
-	events, err := s.google.Events(ctx, token, now.Add(-calendarBack), until)
+	access, err := s.google.Access(ctx, token)
 	if err != nil {
 		return err
+	}
+	events, err := s.google.Events(ctx, access, gcal.Primary, now.Add(-calendarBack), until)
+	if err != nil {
+		return err
+	}
+	events = slices.DeleteFunc(events, func(ev gcal.Event) bool { return !ev.Marked() })
+	if a.Claude {
+		// Every event the user adds to the Claude calendar counts as marked.
+		own, err := s.claudeEvents(ctx, access, &a, now, until)
+		if err != nil {
+			return err
+		}
+		events = append(events, own...)
+		slices.SortStableFunc(events, func(x, y gcal.Event) int { return x.Start.DateTime.Compare(y.Start.DateTime) })
 	}
 	var run []store.CalendarEvent
 	var skipped []string
 	for _, ev := range events {
-		if !ev.Marked() {
-			continue
-		}
-		if why := ev.Refusal(); why != "" {
+		if why := ev.Refusal(a.Email); why != "" {
 			skipped = append(skipped, fmt.Sprintf("%q: %s", termtext.Clean(ev.Title(), 60), why))
 			continue
 		}
@@ -250,5 +266,115 @@ func (s *Server) syncCalendar(ctx context.Context, a store.CalendarToken) error 
 	if len(skipped) > 5 {
 		note += fmt.Sprintf("; and %d more", len(skipped)-5)
 	}
-	return s.store.SyncCalendar(ctx, a.Email, run, note, until)
+	if err := s.store.SyncCalendar(ctx, a.Email, run, note, until); err != nil || a.ClaudeID == "" {
+		return err
+	}
+	return s.mirrorSchedules(ctx, access, a)
+}
+
+// claudeEvents reads the events that the user added to the account's Claude
+// calendar, and creates the calendar the first time. When the user deleted
+// the calendar, it turns the calendar off and clears a.ClaudeID.
+func (s *Server) claudeEvents(ctx context.Context, access string, a *store.CalendarToken, now, until time.Time) ([]gcal.Event, error) {
+	if a.ClaudeID == "" {
+		// shortcut: a crash before the ID is stored leaves an extra empty
+		// calendar; look for one first if that ever happens.
+		id, err := s.google.CreateCalendar(ctx, access, "Claude", "Prompts that session hub sends to Claude. Events you add here send their description when they start.")
+		if err != nil {
+			return nil, err
+		}
+		if err := s.store.SetClaudeCalendar(ctx, a.Email, id); err != nil {
+			return nil, err
+		}
+		a.ClaudeID = id
+	}
+	events, err := s.google.Events(ctx, access, a.ClaudeID, now.Add(-calendarBack), until)
+	if errors.Is(err, gcal.ErrGone) {
+		s.log.Printf("calendar: the Claude calendar of %s was deleted; sessionhub calendar add makes a new one", termtext.Clean(a.Email, 0))
+		a.ClaudeID = ""
+		return nil, s.store.DropClaudeCalendar(ctx, a.Email)
+	}
+	return slices.DeleteFunc(events, gcal.Event.Own), err
+}
+
+// mirrorSchedules makes the Claude calendar show the next run of every
+// schedule, and applies what the user moved or deleted there. Only an answer
+// from Google that the event itself is gone counts as deleted.
+func (s *Server) mirrorSchedules(ctx context.Context, access string, a store.CalendarToken) error {
+	mirrors, err := s.store.Mirrors(ctx, a.Email, gcal.NewEventID)
+	if err != nil || len(mirrors) == 0 {
+		return err
+	}
+	now := s.store.Now()
+	live, err := s.google.OwnEvents(ctx, access, a.ClaudeID, now.Add(-calendarBack))
+	if err != nil {
+		return err
+	}
+	for _, m := range mirrors {
+		if err := s.mirrorSchedule(ctx, access, a, m, live, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) mirrorSchedule(ctx context.Context, access string, a store.CalendarToken, m store.Mirror, live map[string]gcal.Event, now time.Time) error {
+	x := m.Schedule
+	if x == nil || x.State != api.ScheduleActive {
+		// The event of a run that happened stays, as a record.
+		if x == nil || m.Written != nil && m.Written.After(now) {
+			if err := s.google.Delete(ctx, access, a.ClaudeID, m.EventID); err != nil {
+				return err
+			}
+		}
+		return s.store.DropMirror(ctx, m.ScheduleID)
+	}
+	if x.NextRun == nil {
+		return nil // a one-time schedule that is running
+	}
+	next := *x.NextRun
+	if m.Written != nil {
+		ev, ok := live[m.EventID]
+		if !ok {
+			var err error
+			ev, err = s.google.Get(ctx, access, a.ClaudeID, m.EventID)
+			if errors.Is(err, gcal.ErrGone) {
+				changed, err := s.store.MirrorDeleted(ctx, m)
+				if changed {
+					s.log.Printf("calendar: %s: the event was deleted, so the run at %s is cancelled", m.ScheduleID, next.Format(time.RFC3339))
+				}
+				return err
+			}
+			if err != nil {
+				return err
+			}
+		}
+		start := ev.Start.DateTime
+		if start.Equal(next.Truncate(time.Second)) {
+			if m.Written.Equal(next) {
+				return nil
+			}
+			return s.store.MirrorWritten(ctx, m.ScheduleID, next)
+		}
+		if x.Cron == "" && m.Written.Equal(next) && start.After(now) {
+			changed, err := s.store.MirrorMoved(ctx, m, start)
+			if changed {
+				s.log.Printf("calendar: %s: moved to %s", m.ScheduleID, start.UTC().Format(time.RFC3339))
+			}
+			return err
+		}
+	}
+	if err := s.google.PutOwn(ctx, access, a.ClaudeID, m.EventID, x.Title, mirrorText(*x), next, m.Written != nil); err != nil {
+		return err
+	}
+	return s.store.MirrorWritten(ctx, m.ScheduleID, next)
+}
+
+// mirrorText is the description of a schedule's event.
+func mirrorText(x api.Schedule) string {
+	how := "Move this event to change the time, or delete it to cancel."
+	if x.Cron != "" {
+		how = fmt.Sprintf("Repeats: %s (%s). This event shows the next run. Delete it to skip that run; moving it has no effect.", x.Cron, x.TZ)
+	}
+	return fmt.Sprintf("%s\n\n--\nsession hub schedule %s, on %s in %s.\n%s Changes to the text are not read.", x.Prompt, x.ID, x.Machine, x.Dir, how)
 }

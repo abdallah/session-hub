@@ -71,8 +71,9 @@ func (s *Store) UseCalendarLink(ctx context.Context, state string) (machineID in
 	return machineID, dir, err
 }
 
-// PutCalendar connects an account, or replaces its sign-in and target.
-func (s *Store) PutCalendar(ctx context.Context, email, sealedToken string, machineID int64, dir string) error {
+// PutCalendar connects an account, or replaces its sign-in and target. write
+// says whether the account gets a Claude calendar.
+func (s *Store) PutCalendar(ctx context.Context, email, sealedToken string, machineID int64, dir string, write bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -88,15 +89,28 @@ func (s *Store) PutCalendar(ctx context.Context, email, sealedToken string, mach
 		machineID, dir, email, api.ScheduleActive); err != nil {
 		return err
 	}
+	if !write {
+		if err := dropClaudeTx(ctx, tx, email); err != nil {
+			return err
+		}
+	} else if _, err := tx.ExecContext(ctx, `UPDATE calendar_accounts SET claude_since = COALESCE(claude_since, ?) WHERE email = ?`,
+		formatTS(s.Now()), email); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-// CalendarToken is an account's email and sealed refresh token.
-type CalendarToken struct{ Email, Sealed string }
+// CalendarToken is an account's email and sealed refresh token. Claude: it
+// has a Claude calendar, with ClaudeID once that is created.
+type CalendarToken struct {
+	Email, Sealed string
+	Claude        bool
+	ClaudeID      string
+}
 
 // CalendarTokens returns every account's token, for the calendar reader only.
 func (s *Store) CalendarTokens(ctx context.Context) ([]CalendarToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT email, refresh_token FROM calendar_accounts ORDER BY email`)
+	rows, err := s.db.QueryContext(ctx, `SELECT email, refresh_token, claude_since IS NOT NULL, claude_id FROM calendar_accounts ORDER BY email`)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +118,7 @@ func (s *Store) CalendarTokens(ctx context.Context) ([]CalendarToken, error) {
 	var out []CalendarToken
 	for rows.Next() {
 		var t CalendarToken
-		if err := rows.Scan(&t.Email, &t.Sealed); err != nil {
+		if err := rows.Scan(&t.Email, &t.Sealed, &t.Claude, &t.ClaudeID); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -114,7 +128,7 @@ func (s *Store) CalendarTokens(ctx context.Context) ([]CalendarToken, error) {
 
 // ListCalendars returns the connected accounts.
 func (s *Store) ListCalendars(ctx context.Context) ([]api.Calendar, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.email, m.name, c.dir, c.synced_at, c.error, c.skipped,
+	rows, err := s.db.QueryContext(ctx, `SELECT c.email, m.name, c.dir, c.synced_at, c.error, c.skipped, c.claude_since IS NOT NULL,
 		(SELECT COUNT(*) FROM schedules s WHERE s.account = c.email AND s.state = ?)
 		FROM calendar_accounts c JOIN machines m ON m.id = c.machine_id ORDER BY c.email`, api.ScheduleActive)
 	if err != nil {
@@ -125,7 +139,7 @@ func (s *Store) ListCalendars(ctx context.Context) ([]api.Calendar, error) {
 	for rows.Next() {
 		var c api.Calendar
 		var synced sql.NullString
-		if err := rows.Scan(&c.Email, &c.Machine, &c.Dir, &synced, &c.Error, &c.Skipped, &c.Upcoming); err != nil {
+		if err := rows.Scan(&c.Email, &c.Machine, &c.Dir, &synced, &c.Error, &c.Skipped, &c.Claude, &c.Upcoming); err != nil {
 			return nil, err
 		}
 		if c.SyncedAt, err = parseNullTS(synced); err != nil {

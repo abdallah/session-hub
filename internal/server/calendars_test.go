@@ -25,6 +25,8 @@ type fakeGoogle struct {
 	denied  map[string]bool
 	down    bool
 	revoked []string
+	claude  map[string]map[string]map[string]any // calendar ID, event ID; a deleted event has status cancelled
+	fail    string                               // a method that answers 500 on the Claude calendar
 }
 
 func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -65,9 +67,74 @@ func (g *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out["nextPageToken"] = fmt.Sprint(i + 1)
 		}
 	default:
+		if strings.HasPrefix(r.URL.Path, "/calendar/v3/calendars") {
+			g.serveClaude(w, r)
+			return
+		}
 		g.t.Errorf("unexpected Google request %s", r.URL.Path)
 	}
 	json.NewEncoder(w).Encode(out)
+}
+
+// serveClaude is the part of Google that holds calendars made by the client.
+func (g *fakeGoogle) serveClaude(w http.ResponseWriter, r *http.Request) {
+	answer := func(status int, v any) {
+		w.WriteHeader(status)
+		if v != nil {
+			json.NewEncoder(w).Encode(v)
+		}
+	}
+	if r.Method == g.fail {
+		answer(500, nil)
+		return
+	}
+	var in map[string]any
+	json.NewDecoder(r.Body).Decode(&in)
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/calendar/v3/calendars"), "/")
+	if len(parts) == 1 {
+		id := fmt.Sprintf("claude%d@group.test", len(g.claude)+1)
+		g.claude[id] = map[string]map[string]any{}
+		answer(200, map[string]any{"id": id})
+		return
+	}
+	cal, ok := g.claude[parts[1]]
+	if !ok {
+		answer(404, nil)
+		return
+	}
+	if len(parts) == 4 {
+		ev, ok := cal[parts[3]]
+		switch {
+		case !ok, r.Method == "DELETE" && ev["status"] == "cancelled":
+			answer(404, nil)
+		case r.Method == "DELETE":
+			ev["status"] = "cancelled"
+			answer(204, nil)
+		case r.Method == "PUT":
+			cal[parts[3]] = in
+			answer(200, in)
+		default:
+			answer(200, ev)
+		}
+		return
+	}
+	if r.Method == "POST" {
+		id := in["id"].(string)
+		if _, ok := cal[id]; ok {
+			answer(409, nil)
+			return
+		}
+		cal[id] = in
+		answer(200, in)
+		return
+	}
+	items := []any{}
+	for id, ev := range cal {
+		if own := strings.HasPrefix(id, "sessionhub"); ev["status"] != "cancelled" && (own || r.Form.Get("privateExtendedProperty") == "") {
+			items = append(items, ev)
+		}
+	}
+	answer(200, map[string]any{"items": items})
 }
 
 func googleEvent(id, title, desc string, start time.Time) map[string]any {
@@ -77,7 +144,7 @@ func googleEvent(id, title, desc string, start time.Time) map[string]any {
 
 func calendarEnv(t *testing.T) (*env, *fakeGoogle, *[]string) {
 	e := newEnv(t)
-	g := &fakeGoogle{t: t, scope: "openid email " + gcal.Scope, events: map[string][]map[string]any{}, denied: map[string]bool{}}
+	g := &fakeGoogle{t: t, scope: "openid email " + gcal.Scope, events: map[string][]map[string]any{}, denied: map[string]bool{}, claude: map[string]map[string]map[string]any{}}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
 	c := gcal.New("cid", "shh")
