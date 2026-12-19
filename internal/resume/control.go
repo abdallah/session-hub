@@ -441,12 +441,12 @@ func startClaudeIn(ctx context.Context, h *herdr.Client, dir, label, name string
 		r.Outcome, r.Err = OutcomeError, fmt.Errorf("new workspace %s has root pane ID %q, not a herdr pane ID; close the workspace", clean(r.Workspace), clean(r.Pane))
 		return r
 	}
-	if _, err := h.AgentStart(herdr.AgentStartParams{
+	if err := startInNewPane(ctx, h, herdr.AgentStartParams{
 		Name:   name,
 		Kind:   "claude",
 		PaneID: r.Pane,
 		Args:   args,
-	}); err != nil {
+	}, o); err != nil {
 		r.Outcome, r.Err = OutcomeError, fmt.Errorf("start claude in pane %s of new workspace %s: %w", clean(r.Pane), clean(r.Workspace), err)
 		return r
 	}
@@ -464,6 +464,27 @@ func startClaudeIn(ctx context.Context, h *herdr.Client, dir, label, name string
 	}
 	r.Outcome = OutcomeResumed
 	return r
+}
+
+// startInNewPane calls agent.start, and again while herdr answers
+// agent_pane_busy, for up to PollFor: a new pane's shell may still be loading.
+// herdr refuses with that code before it runs anything, so this cannot start
+// a second copy. Any other error is final.
+func startInNewPane(ctx context.Context, h *herdr.Client, p herdr.AgentStartParams, o ControlOptions) error {
+	every, total := pollBounds(o)
+	deadline := time.Now().Add(total)
+	for {
+		_, err := h.AgentStart(p)
+		var he *herdr.Error
+		if !errors.As(err, &he) || he.Code != "agent_pane_busy" || !time.Now().Before(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(every):
+		}
+	}
 }
 
 // maxScreenLine caps the screen line in a "claude didn't start" error.
