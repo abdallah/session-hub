@@ -172,7 +172,7 @@ a.open {
 }
 a.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
-.tabs { display: flex; gap: 8px; flex: 1 1 100%; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
 .tab { color: var(--muted); border-color: var(--line); }
 .tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 button.textbtn { min-width: 0; padding: 0 10px; border-color: transparent; background: none; }
@@ -262,6 +262,13 @@ ul.rules li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
 .rule-text { flex: 1 1 60%; overflow-wrap: anywhere; }
 .rule-by { color: var(--muted); font-size: .75rem; }
 .rule-why, ul.rules .rule-add { flex: 1 1 100%; }
+#scheduled .rule-text { flex: 1 1 100%; font-weight: 600; font-size: .95rem; }
+.sched-when { flex: 1 1 100%; }
+.sched-line { flex: 1 1 100%; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.sched-fail { flex: 1 1 100%; color: var(--blocked); overflow-wrap: anywhere; }
+.sched-prompt { flex: 1 1 100%; }
+.sched-prompt > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); }
+.sched-prompt p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rule-why { color: var(--muted); overflow-wrap: anywhere; }
 #kn-filter { box-sizing: border-box; width: 100%; margin: 4px 0 8px; }
 .rule-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
@@ -400,6 +407,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
     <button id="tab-inbox" class="tab" type="button" role="tab" aria-selected="false" aria-controls="inbox">Inbox</button>
     <button id="tab-tasks" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tasks">Tasks</button>
     <button id="tab-sessions" class="tab" type="button" role="tab" aria-selected="true" aria-controls="root">Sessions</button>
+    <button id="tab-scheduled" class="tab" type="button" role="tab" aria-selected="false" aria-controls="scheduled">Scheduled</button>
     <button id="tab-knowledge" class="tab" type="button" role="tab" aria-selected="false" aria-controls="knowledge">Knowledge</button>
   </div>
   <input id="filter" type="search" placeholder="Filter sessions" aria-label="Filter sessions" autocomplete="off">
@@ -468,6 +476,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   <div id="task-board"><p class="empty">Loading tasks...</p></div>
 </main>
 <main id="root"><p class="empty">Loading sessions...</p></main>
+<main id="scheduled" hidden><p class="empty">Loading schedules...</p></main>
 <main id="knowledge" hidden>
   <div id="kn-queue"><p class="empty">Loading knowledge...</p></div>
   <h2 class="machine-h">Active</h2>
@@ -517,6 +526,11 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   var tabInbox = document.getElementById("tab-inbox");
   var tabSessions = document.getElementById("tab-sessions");
   var tabKnowledge = document.getElementById("tab-knowledge");
+  var tabScheduled = document.getElementById("tab-scheduled");
+  var scheduledRoot = document.getElementById("scheduled");
+  var lastSchedules = null; // the last GET /v1/schedules
+  var schedError = "";      // why the last schedule read or write failed
+  var schedOpen = {};       // schedule id -> true while its prompt is expanded
   var knowledgeRoot = document.getElementById("knowledge");
   var knQueue = document.getElementById("kn-queue");
   var knActive = document.getElementById("kn-active");
@@ -558,7 +572,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   // {text}. Each also has session, since, and view, so a decided request
   // keeps its outcome on the row after the inbox drops the request.
   var permState = {};
-  var tab = null;       // "inbox", "tasks", "sessions", or "knowledge"; null until the first inbox read picks one
+  var tab = null;       // "inbox", "tasks", "sessions", "scheduled", or "knowledge"; null until the first inbox read picks one
   var lastInbox = { items: [], counts: { blocked: 0, waiting: 0, finished: 0 } };
   var pending = {};     // session id -> the since a dismiss or snooze hid, until the server agrees
   var inboxErrors = {}; // session id -> why its last dismiss or snooze failed
@@ -1060,13 +1074,14 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   // firstTab is the tab the page opens on: Inbox when it has items.
   function firstTab(n) { return n > 0 ? "inbox" : "sessions"; }
 
-  // hashTab is the tab a URL fragment asks for: #inbox, #tasks, #sessions,
+  // hashTab is the tab a URL fragment asks for: #inbox, #tasks, #sessions, #scheduled,
   // or #knowledge (#rules from before the Knowledge tab), else null. The
   // Telegram alert's Open inbox button links to /#inbox.
   function hashTab(hash) {
     if (hash === "#inbox") return "inbox";
     if (hash === "#tasks") return "tasks";
     if (hash === "#sessions") return "sessions";
+    if (hash === "#scheduled") return "scheduled";
     if (hash === "#knowledge" || hash === "#rules") return "knowledge";
     return null;
   }
@@ -1774,6 +1789,51 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   // loadMap and saveMap read and write a remembered map. Storage can be
   // missing or throw (private windows, blocked site data); the page then
   // keeps the state in memory only.
+  // schedules-state:begin
+  var SCHED_RECENT = 10; // finished runs shown
+
+  // untilText says how far ahead iso is.
+  function untilText(iso, now) {
+    var m = Math.round((Date.parse(iso) - now) / 60000);
+    if (m < 1) return "now";
+    if (m < 60) return "in " + m + " min";
+    var h = Math.round(m / 60);
+    return h < 48 ? "in " + h + " h" : "in " + Math.round(h / 24) + " days";
+  }
+
+  // schedulesView splits the list: active schedules, the next one first, and
+  // the latest runs that finished, the newest first. A recurring schedule whose
+  // last run failed is in both.
+  function schedulesView(all) {
+    function due(x) { return Date.parse(x.run_due || x.next_run) || 0; }
+    function ran(x) { return Date.parse(x.last_run_at) || 0; }
+    return {
+      next: all.filter(function (x) { return x.state === "active"; }).sort(function (a, b) { return due(a) - due(b); }),
+      recent: all.filter(function (x) { return x.last_run_at && (x.state !== "active" || !x.last_ok); })
+        .sort(function (a, b) { return ran(b) - ran(a); }).slice(0, SCHED_RECENT)
+    };
+  }
+
+  // scheduleTarget says where the prompt goes.
+  function scheduleTarget(x) {
+    var fresh = "a new session on " + x.machine + " in " + x.dir;
+    var ids = (x.session_ids || []).map(function (id) { return id.slice(0, 8); });
+    return ids.length ? "session " + ids.join(", then ") + ", else " + fresh : fresh;
+  }
+
+  // scheduleSource is what set the schedule, with its rule when it repeats.
+  function scheduleSource(x) {
+    return (x.cron ? "repeats " + x.cron + " (" + x.tz + ") · " : "") + "set by " + x.created_by;
+  }
+
+  function scheduleRequest(id, run) {
+    return {
+      url: "/v1/schedules/" + encodeURIComponent(id) + (run ? "/run" : ""),
+      init: { method: run ? "POST" : "DELETE", headers: { "X-Hub-Action": "start" }, cache: "no-store" }
+    };
+  }
+  // schedules-state:end
+
   function loadMap(key) {
     try { return cleanMap(JSON.parse(window.localStorage.getItem(key) || "{}")); } catch (e) { return {}; }
   }
@@ -2733,11 +2793,12 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   function syncAllButton(q) {
     allBtn.textContent = allCollapsed(allNames, collapsed) ? "Expand all" : "Collapse all";
     allBtn.disabled = q !== "";
-    allBtn.hidden = tab === "inbox" || tab === "tasks" || tab === "knowledge" || signedOut || !allNames.length;
-    selectBtn.hidden = tab === "inbox" || tab === "tasks" || tab === "knowledge" || signedOut;
-    newBtn.hidden = tab === "inbox" || tab === "tasks" || tab === "knowledge" || signedOut || !!scope;
+    var other = tab === "inbox" || tab === "tasks" || tab === "scheduled" || tab === "knowledge";
+    allBtn.hidden = other || signedOut || !allNames.length;
+    selectBtn.hidden = other || signedOut;
+    newBtn.hidden = other || signedOut || !!scope;
     if (newBtn.hidden && !startBar.hidden) { startBar.hidden = true; newBtn.setAttribute("aria-expanded", "false"); }
-    filterEl.hidden = tab === "knowledge" || tab === "tasks";
+    filterEl.hidden = other && tab !== "inbox";
   }
 
   // inboxRow is one inbox item, shown like a phone notification: the title,
@@ -2961,19 +3022,22 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   }
 
   function showTab(name) {
-    if (scope && (name === "tasks" || name === "knowledge")) name = "sessions";
+    if (scope && (name === "tasks" || name === "scheduled" || name === "knowledge")) name = "sessions";
     tab = name;
     inboxRoot.hidden = name !== "inbox";
     root.hidden = name !== "sessions";
     knowledgeRoot.hidden = name !== "knowledge";
+    scheduledRoot.hidden = name !== "scheduled";
     tasksRoot.hidden = name !== "tasks";
     syncAllButton(filterEl.value.trim());
     tabInbox.setAttribute("aria-selected", name === "inbox" ? "true" : "false");
     tabSessions.setAttribute("aria-selected", name === "sessions" ? "true" : "false");
     tabKnowledge.setAttribute("aria-selected", name === "knowledge" ? "true" : "false");
     tabTasks.setAttribute("aria-selected", name === "tasks" ? "true" : "false");
+    tabScheduled.setAttribute("aria-selected", name === "scheduled" ? "true" : "false");
     renderSendBar();
     if (name === "knowledge") loadKnowledge();
+    if (name === "scheduled") loadSchedules();
     if (name === "tasks") loadTasks();
   }
 
@@ -3403,6 +3467,94 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
       if (un) frag.appendChild(un);
     }
     taskBoard.replaceChildren(frag);
+    if (keep && focusedKey() !== keep) focusKeyed(keep);
+  }
+
+  function loadSchedules() {
+    if (signedOut) return;
+    taskRead("/v1/schedules")
+      .then(function (l) {
+        if (l === null || signedOut) return;
+        lastSchedules = l;
+        schedError = "";
+        renderSchedules();
+      })
+      .catch(function (err) {
+        if (signedOut) return;
+        schedError = err.message || "Could not load the schedules.";
+        renderSchedules();
+      });
+  }
+
+  function scheduleTime(iso) {
+    return new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  // scheduleWrite runs or removes a schedule, then reads the list again.
+  function scheduleWrite(req, btn) {
+    btn.disabled = true;
+    fetch(req.url, req.init)
+      .then(function (resp) {
+        if (resp.status === 401) { showSignedOut(); return; }
+        if (resp.ok) { loadSchedules(); return; }
+        return resp.json().then(function (body) { return body; }, function () { return null; })
+          .then(function (body) { schedError = rcRefusal(resp.status, body); renderSchedules(); });
+      })
+      .catch(function () { schedError = "Could not reach the sessionhub."; renderSchedules(); });
+  }
+
+  // scheduleRow is one schedule. recent shows how its last run ended, else
+  // when the next one is due.
+  function scheduleRow(x, recent, now) {
+    var li = el("li", null);
+    li.appendChild(el("span", "rule-text", x.title));
+    if (recent) {
+      li.appendChild(el("span", "sched-when", scheduleTime(x.last_run_at) + " · " + age(x.last_run_at, now)));
+      li.appendChild(el("span", x.last_ok ? "sched-line" : "sched-fail", (x.last_ok ? "" : "Failed: ") + (x.detail || "no detail")));
+    } else {
+      li.appendChild(el("span", "sched-when", x.run_due ? "Running, due " + scheduleTime(x.run_due)
+        : scheduleTime(x.next_run) + " · " + untilText(x.next_run, now)));
+      if (x.run_due && x.detail) li.appendChild(el("span", "sched-line", x.detail));
+      li.appendChild(el("span", "sched-line", "Goes to " + scheduleTarget(x)));
+    }
+    li.appendChild(el("span", "sched-line", scheduleSource(x)));
+    var key = (recent ? "r:" : "n:") + x.id;
+    var d = el("details", "sched-prompt");
+    d.open = schedOpen[key] === true;
+    d.appendChild(keyed(el("summary", null, "Prompt"), "sched-prompt:" + key));
+    d.appendChild(el("p", null, x.prompt));
+    d.addEventListener("toggle", function () { schedOpen[key] = d.open; });
+    li.appendChild(d);
+    if (!x.run_due) {
+      var label = recent ? "Run again" : "Run now";
+      var run = knButton(label, "sched-run:" + key, label + ": " + x.title, function () {
+        var after = x.cron || recent ? "" : "\n\nIt will not run again at its set time.";
+        if (window.confirm(label + "?\n\n" + x.title + after)) scheduleWrite(scheduleRequest(x.id, true), run);
+      });
+      li.appendChild(run);
+    }
+    if (!recent) {
+      var rm = knButton("Cancel", "sched-rm:" + key, "Cancel: " + x.title, function () {
+        if (window.confirm((x.cron ? "Cancel this and every later run?" : "Cancel this?") + "\n\n" + x.title)) scheduleWrite(scheduleRequest(x.id, false), rm);
+      });
+      li.appendChild(rm);
+    }
+    return li;
+  }
+
+  // renderSchedules draws the Scheduled tab: what runs next and what ran.
+  function renderSchedules() {
+    var keep = focusedKey();
+    var now = Date.now();
+    var frag = document.createDocumentFragment();
+    if (schedError) frag.appendChild(el("p", "error", schedError));
+    if (lastSchedules) {
+      var v = schedulesView(lastSchedules);
+      if (!v.next.length) frag.appendChild(el("p", "empty", "Nothing is scheduled."));
+      knSection(frag, "Next", v.next.map(function (x) { return scheduleRow(x, false, now); }));
+      knSection(frag, "Recent runs", v.recent.map(function (x) { return scheduleRow(x, true, now); }));
+    }
+    scheduledRoot.replaceChildren(frag);
     if (keep && focusedKey() !== keep) focusKeyed(keep);
   }
 
@@ -3981,8 +4133,8 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   // tab, and none of the actions the server refuses it.
   function setScope(id) {
     scope = id;
-    tabTasks.hidden = tabKnowledge.hidden = !!scope;
-    if (scope && (tab === "tasks" || tab === "knowledge")) showTab("sessions");
+    tabTasks.hidden = tabScheduled.hidden = tabKnowledge.hidden = !!scope;
+    if (scope && (tab === "tasks" || tab === "scheduled" || tab === "knowledge")) showTab("sessions");
   }
 
   // showSignedOut stops polling and replaces the list with the signed-out
@@ -4001,6 +4153,8 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
     knQueue.replaceChildren();
     knActive.replaceChildren();
     tabKnowledge.textContent = "Knowledge";
+    lastSchedules = null;
+    scheduledRoot.replaceChildren();
     tasksRoot.replaceChildren();
     tabTasks.textContent = "Tasks";
     selected = {};
@@ -4045,6 +4199,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
         if (!scope) {
           if (tab === "knowledge") loadKnowledge(); else loadKnowledgeBadge();
           if (tab === "tasks") loadTasks(); else loadReview();
+          if (tab === "scheduled") loadSchedules();
         }
         updated.textContent = "Updated " + new Date().toLocaleTimeString();
       })
@@ -4115,6 +4270,7 @@ button.primary { background: var(--accent); color: var(--card); font-weight: 600
   standupCopy.addEventListener("click", copyStandup);
   taskTitle.addEventListener("keydown", function (e) { if (e.key === "Enter") addTask(); });
   tabKnowledge.addEventListener("click", function () { showTab("knowledge"); });
+  tabScheduled.addEventListener("click", function () { showTab("scheduled"); });
   knFilter.addEventListener("input", function () {
     clearTimeout(knFilterTimer);
     knFilterTimer = setTimeout(function () {

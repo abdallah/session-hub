@@ -235,9 +235,9 @@ func TestDashboardWrites(t *testing.T) {
 		s    string
 		want int
 	}{
-		{"method:", 11}, // the Share link; knowledgeRequest sets the method of all four knowledge writes
+		{"method:", 12}, // the Share link; scheduleRequest sets both schedule writes; knowledgeRequest sets the method of all four knowledge writes
 		{`method: "POST"`, 10},
-		{`"X-Hub-Action": "start"`, 1},
+		{`"X-Hub-Action": "start"`, 2}, // startRequest and scheduleRequest
 		{"// start-state:begin", 1},
 		{"// start-state:end", 1},
 		{`"X-Hub-Action": "move"`, 1},
@@ -258,10 +258,10 @@ func TestDashboardWrites(t *testing.T) {
 		{`"/remote-control"`, 1},
 		{`"X-Hub-Action": "share"`, 1},
 		{"= shareRow(s)", 1},
-		{"fetch(", 22}, // a Share link, the list, the inbox, the request, the session poll, the Details read, sign-out, triage,
+		{"fetch(", 23}, // a Share link, the list, the inbox, the request, the session poll, the Details read, sign-out, triage,
 		// the knowledge read, a knowledge write, the send, a decision, the machines read, a move, the move poll,
 		// the New session panel's machines read, a start, the start poll, a Tasks read, a Tasks write, a rename,
-		// and an inbox reply (which reuses sendRequest)
+		// a schedule write, and an inbox reply (which reuses sendRequest)
 		{"sendRequest([s.id], text)", 1},
 		{"replyRow(s))", 1},
 		{`"X-Hub-Action": "rename"`, 1},
@@ -1389,7 +1389,7 @@ process.stdout.write(JSON.stringify({
 	for _, want := range []string{`<button id="new" class="textbtn" type="button" aria-expanded="false" aria-controls="startbar" hidden>New session</button>`,
 		`fetch("/v1/starts/" + encodeURIComponent(id)`, "var why = startProblem(startMachine.value, startDir.value, startPrompt.value, startTrust.checked);",
 		`<input id="start-trust" type="checkbox">`,
-		"o.disabled = !c.ok;", "newBtn.hidden = tab === \"inbox\" || tab === \"tasks\" || tab === \"knowledge\" || signedOut || !!scope;", ".startbar[hidden] { display: none; }"} {
+		"o.disabled = !c.ok;", "newBtn.hidden = other || signedOut || !!scope;", ".startbar[hidden] { display: none; }"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -1635,5 +1635,50 @@ func TestDashboardTag(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
+	}
+}
+
+// TestDashboardSchedules runs the Scheduled tab's state block under node.
+func TestDashboardSchedules(t *testing.T) {
+	page := string(dashboardHTML)
+	for _, want := range []string{`<main id="scheduled" hidden>`, `if (hash === "#scheduled") return "scheduled";`,
+		`if (name === "scheduled") loadSchedules();`, "tabTasks.hidden = tabScheduled.hidden = tabKnowledge.hidden = !!scope;"} {
+		if strings.Count(page, want) != 1 {
+			t.Errorf("page has %q %d times, want 1", want, strings.Count(page, want))
+		}
+	}
+	script := `
+var now = Date.parse("2026-12-19T12:00:00Z");
+var all = [
+  { id: "late", state: "active", next_run: "2026-12-25T08:00:00Z" },
+  { id: "soon", state: "active", next_run: "2026-12-20T08:00:00Z", last_run_at: "2026-12-19T08:00:00Z", last_ok: true },
+  { id: "run", state: "active", next_run: "2026-12-26T08:00:00Z", run_due: "2026-12-19T11:59:00Z" },
+  { id: "flaky", state: "active", next_run: "2026-12-21T08:00:00Z", last_run_at: "2026-12-19T09:00:00Z", last_ok: false },
+  { id: "done", state: "done", last_run_at: "2026-12-18T08:00:00Z", last_ok: true },
+  { id: "failed", state: "failed", last_run_at: "2026-12-19T10:00:00Z", last_ok: false }
+];
+var v = schedulesView(all), ids = function (l) { return l.map(function (x) { return x.id; }).join(); };
+var many = []; for (var i = 0; i < 30; i++) many.push({ id: "d" + i, state: "done", last_run_at: "2026-12-18T08:00:00Z", last_ok: true });
+var base = { machine: "togh", dir: "~/a", created_by: "calendar me@x.test", tz: "Asia/Beirut" };
+process.stdout.write(JSON.stringify([
+  ids(v.next), ids(v.recent), String(schedulesView(many).recent.length), ids(schedulesView([]).next),
+  untilText("2026-12-19T12:00:20Z", now), untilText("2026-12-19T12:45:00Z", now), untilText("2026-12-19T17:00:00Z", now), untilText("2026-12-23T08:23:00Z", now),
+  scheduleTarget(Object.assign({ session_ids: [] }, base)), scheduleTarget(Object.assign({ session_ids: ["81160f7e-5e8c", "4d9f2860-8ba3"] }, base)),
+  scheduleSource(Object.assign({ cron: "0 9 * * 1" }, base)), scheduleSource(base),
+  JSON.stringify(scheduleRequest("sch_a/b", true)), JSON.stringify(scheduleRequest("sch_a", false))
+]));`
+	out := runBlocks(t, []string{"schedules-state"}, script, nil)
+	var got []string
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"run,soon,flaky,late", "failed,flaky,done", "10", "",
+		"now", "in 45 min", "in 5 h", "in 4 days",
+		"a new session on togh in ~/a", "session 81160f7e, then 4d9f2860, else a new session on togh in ~/a",
+		"repeats 0 9 * * 1 (Asia/Beirut) · set by calendar me@x.test", "set by calendar me@x.test",
+		`{"url":"/v1/schedules/sch_a%2Fb/run","init":{"method":"POST","headers":{"X-Hub-Action":"start"},"cache":"no-store"}}`,
+		`{"url":"/v1/schedules/sch_a","init":{"method":"DELETE","headers":{"X-Hub-Action":"start"},"cache":"no-store"}}`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

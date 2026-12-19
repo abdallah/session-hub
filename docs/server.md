@@ -285,11 +285,11 @@ the page keeps the state until you reload. While the filter has text, every
 machine with a match is open and **Collapse all** is unavailable; clearing
 the filter brings back the remembered state.
 
-The page has these tabs: **Inbox**, **Sessions**, and **Knowledge**. **Inbox** shows
+The page has these tabs: **Inbox**, **Tasks**, **Sessions**, **Scheduled**, and **Knowledge**. **Inbox** shows
 `GET /v1/inbox` (see [Inbox](#inbox)) and is selected when the page loads
 with items in it; after that, the page never switches tabs on its own.
 The URL fragment `#inbox` opens the **Inbox** tab, `#sessions` the
-**Sessions** tab, and `#knowledge` the **Knowledge** tab (`#rules` still works), whatever the inbox holds; the Telegram alert's **Open
+**Sessions** tab, `#scheduled` the **Scheduled** tab, and `#knowledge` the **Knowledge** tab (`#rules` still works), whatever the inbox holds; the Telegram alert's **Open
 inbox** button links to `/#inbox`. Changing the fragment later switches the
 tab too. The **Inbox**
 label shows the count, and the page title becomes `(3) sessionhub`. The inbox polls
@@ -1525,6 +1525,14 @@ a session is cleaned first.
 When alerts are on, the server sends one message when Google no longer accepts
 an account's sign-in, and one when an account could not be read for an hour.
 `sessionhub calendar ls` shows the same error.
+
+#### The Scheduled tab
+
+**Next** lists the active schedules, the next one first, with the time in your
+browser's time zone, where the prompt goes, and what set it. **Recent runs**
+lists the last 10 finished ones, and recurring ones whose last run failed, with
+the reason. **Run now** and **Run again** start a run within 15 seconds;
+**Cancel** removes the schedule. A guest sign-in doesn't see the tab.
 
 #### Schedule alerts
 
