@@ -13,8 +13,8 @@ import (
 func TestScheduleFlow(t *testing.T) {
 	e := newEnv(t)
 	e.controllable(sid1, "w1:p1")
-	var alerts []api.Schedule
-	e.server.scheduleAlert = func(x api.Schedule) { alerts = append(alerts, x) }
+	var alerts []string
+	e.server.notice = func(text string) { alerts = append(alerts, text) }
 
 	at := e.st.Now().Add(time.Minute)
 	in := api.ScheduleIn{Prompt: "check it", At: &at, SessionIDs: []string{sid1[:8]}, FromSession: sid1}

@@ -175,7 +175,7 @@ func (s *Store) AddSchedule(ctx context.Context, in api.ScheduleIn, by string) (
 		return api.Schedule{}, err
 	}
 	var active int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE state = ?`, api.ScheduleActive).Scan(&active); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE state = ? AND account = ''`, api.ScheduleActive).Scan(&active); err != nil {
 		return api.Schedule{}, err
 	}
 	if active >= MaxActiveSchedules {
@@ -219,13 +219,22 @@ func (s *Store) ListSchedules(ctx context.Context) ([]api.Schedule, error) {
 }
 
 // DeleteSchedule removes a schedule. A prompt it already handed over still
-// arrives.
+// arrives. A calendar event's schedule is marked done instead, or the next
+// read of the calendar would add it again.
 func (s *Store) DeleteSchedule(ctx context.Context, id string) error {
 	if !ValidScheduleID(id) {
 		return invalidf("schedule id %q: want sch_ and 22 base64url characters", id)
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM schedules WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE schedules SET state = ?, next_run = NULL, run_due = NULL, run_started = NULL,
+		attempt_id = '', detail = 'removed', last_ok = 1, last_run_at = ? WHERE id = ? AND account != ''`,
+		api.ScheduleDone, formatTS(s.Now()), id)
 	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	if res, err = s.db.ExecContext(ctx, `DELETE FROM schedules WHERE id = ?`, id); err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {

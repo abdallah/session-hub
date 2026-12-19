@@ -285,7 +285,13 @@ func TestAuthMatrix(t *testing.T) {
 		"GET /v1/moves/{id}": {path: "/v1/moves/" + downloadID, ok: 200},
 		"POST /v1/machines/{name}/start": {path: "/v1/machines/tower/start",
 			body: api.StartIn{Dir: "~/Code/app", Prompt: "hello"}, ok: 202},
-		"GET /v1/schedules": {path: "/v1/schedules", ok: 200},
+		// No Google client is set here: an authorized request passes auth and
+		// gets 409. calendars_test.go covers the flow.
+		"GET /google/callback":         {path: "/google/callback?state=x&code=y", ok: 409},
+		"POST /v1/calendars":           {path: "/v1/calendars", body: api.CalendarIn{Machine: "tower", Dir: "~/x"}, ok: 409},
+		"GET /v1/calendars":            {path: "/v1/calendars", ok: 200},
+		"DELETE /v1/calendars/{email}": {path: "/v1/calendars/nobody@example.test", ok: 404},
+		"GET /v1/schedules":            {path: "/v1/schedules", ok: 200},
 		"POST /v1/schedules": {path: "/v1/schedules",
 			body: api.ScheduleIn{Prompt: "matrix", Cron: "0 9 * * *", SessionIDs: []string{sid1}}, ok: 201},
 		"POST /v1/schedules/{id}/run": {fresh: func() string { return "/v1/schedules/" + newSchedule() + "/run" }, ok: 202},
@@ -500,6 +506,16 @@ func TestAuthMatrix(t *testing.T) {
 				if after := e.snapshot(); after != before {
 					failures++
 					t.Errorf("GET / with %s changed state", tk.name)
+				}
+			} else if code >= 400 && rt.path == calendarCallback {
+				// Google sends a browser here, so its errors are pages too.
+				if ct := h.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+					failures++
+					t.Errorf("%s %s with %s: error Content-Type %q", rt.method, rt.path, tk.name, ct)
+				}
+				if after := e.snapshot(); after != before {
+					failures++
+					t.Errorf("%s %s with %s was rejected but changed state", rt.method, rt.path, tk.name)
 				}
 			} else if code >= 400 {
 				var ae api.Error

@@ -37,6 +37,10 @@ type Config struct {
 	// ref, {n} the merge request number. Empty means no link.
 	TaskTicketURL string
 	TaskMRURL     string
+	// GoogleClientID and GoogleClientSecret turn on Google Calendar. Both or
+	// neither must be set. See docs/server.md, "Google Calendar".
+	GoogleClientID     string
+	GoogleClientSecret Secret
 	// Warnings are problems that do not stop the server: unknown
 	// telegram_* keys in server.toml, such as a misspelled name. Run logs
 	// each once at startup.
@@ -71,6 +75,8 @@ type fileConfig struct {
 	TelegramChatID   telegramString `toml:"telegram_chat_id"`
 	TaskTicketURL    string         `toml:"task_ticket_url"`
 	TaskMRURL        string         `toml:"task_mr_url"`
+	GoogleClientID   string         `toml:"google_client_id"`
+	GoogleSecret     string         `toml:"google_client_secret"`
 }
 
 // telegramString reads a Telegram setting written as a string ("-1001") or an
@@ -143,6 +149,10 @@ func LoadConfig() (Config, error) {
 		if u, err := url.Parse(k.v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return cfg, fmt.Errorf("%s: %s %q must be an absolute http or https URL with a host", path, k.name, k.v)
 		}
+	}
+	cfg.GoogleClientID, cfg.GoogleClientSecret = strings.TrimSpace(fc.GoogleClientID), Secret(strings.TrimSpace(fc.GoogleSecret))
+	if (cfg.GoogleClientID == "") != (cfg.GoogleClientSecret == "") {
+		return cfg, fmt.Errorf("%s: set both google_client_id and google_client_secret, or neither", path)
 	}
 	cfg.TelegramBotToken = Secret(strings.TrimSpace(fc.TelegramBotToken.val))
 	cfg.TelegramChatID = strings.TrimSpace(fc.TelegramChatID.val)

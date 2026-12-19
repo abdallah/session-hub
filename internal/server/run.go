@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/abdallah/session-hub/internal/gcal"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -57,6 +58,9 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 	sessionhub.SetMoveDir(filepath.Join(filepath.Dir(cfg.DB), "moves"))
 	sessionhub.SetSnapshotDir(filepath.Join(filepath.Dir(cfg.DB), "snapshots"))
 	sessionhub.SetRefURLs(store.RefURLs{Ticket: cfg.TaskTicketURL, MR: cfg.TaskMRURL})
+	if cfg.GoogleClientID != "" {
+		sessionhub.SetGoogle(gcal.New(cfg.GoogleClientID, string(cfg.GoogleClientSecret)))
+	}
 	srv := &http.Server{
 		Handler:           sessionhub.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -89,10 +93,10 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 	defer stop()
 	// Deferred after st.Close, so it runs first: the notifier stops before
 	// the database closes, on every way out.
-	stopAlerts, onRule, onKnowledge, onSchedule := startAlerts(ctx, st, cfg, logger)
+	stopAlerts, onRule, onKnowledge, onNotice := startAlerts(ctx, st, cfg, logger)
 	sessionhub.ruleAdded = onRule
 	sessionhub.knowledgeProposed = onKnowledge
-	sessionhub.scheduleAlert = onSchedule
+	sessionhub.notice = onNotice
 	defer stopAlerts()
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	sweepDone := make(chan struct{})
@@ -105,11 +109,17 @@ func runWithListeners(ctx context.Context, args []string, stderr io.Writer, preo
 		defer close(schedDone)
 		sessionhub.runScheduler(sweepCtx)
 	}()
-	// Runs before st.Close: both loops stop before the database closes.
+	calDone := make(chan struct{})
+	go func() {
+		defer close(calDone)
+		sessionhub.runCalendars(sweepCtx)
+	}()
+	// Runs before st.Close: the loops stop before the database closes.
 	defer func() {
 		stopSweep()
 		<-sweepDone
 		<-schedDone
+		<-calDone
 	}()
 	errc := make(chan error, len(lns))
 	for _, ln := range lns {

@@ -440,6 +440,8 @@ func (e *env) moveRows() string {
 		`SELECT 'key|' || name || '|' || move_key FROM machines ORDER BY name`,
 		`SELECT 'start|' || id || '|' || state || '|' || dir || '|' || url FROM start_requests ORDER BY id`,
 		`SELECT 'schedule|' || id || '|' || state || '|' || COALESCE(run_due, '') FROM schedules ORDER BY id`,
+		`SELECT 'calendar|' || email || '|' || dir FROM calendar_accounts ORDER BY email`,
+		`SELECT 'link|' || state_hash FROM calendar_links ORDER BY state_hash`,
 	} {
 		rows, err := db.Query(q)
 		if err != nil {
