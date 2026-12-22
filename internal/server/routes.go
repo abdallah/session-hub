@@ -52,7 +52,7 @@ func (s *Server) routes() []route {
 		{"GET", "/healthz", accessPublic, http.HandlerFunc(s.healthz), false},
 		{"GET", "/favicon.ico", accessPublic, http.HandlerFunc(s.favicon), false},
 		{"GET", "/apple-touch-icon.png", accessPublic, http.HandlerFunc(s.touchIcon), false},
-		{"GET", "/{$}", accessPage, http.HandlerFunc(s.dashboard), true},
+		{"GET", "/{$}", accessPage, compress(http.HandlerFunc(s.dashboard)), true},
 		{"GET", "/login/{code}", accessPublic, http.HandlerFunc(s.loginPage), false},
 		{"POST", "/login/{code}", accessPublic, http.HandlerFunc(s.loginSubmit), false},
 		{"POST", "/logout", accessSignOut, s.browserAction(api.HeaderActionSignOut, s.logout), true},
