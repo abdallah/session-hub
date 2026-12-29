@@ -94,7 +94,10 @@ func controlRex(ctx context.Context, s api.Session, o ControlOptions) ControlRes
 	}
 	r := startInRex(ctx, s, o, remoteControlArgs(s.ID))
 	if r.Outcome == OutcomeResumed {
-		r.URL = rexWaitForLink(ctx, r, o)
+		// A resumed transcript can show an old link: wait for one more.
+		if base, err := rexScreen(ctx, r.RexSession, r.RexBlock); err == nil {
+			r.URL = rexWaitForLink(ctx, r, base, o)
+		}
 	}
 	return r
 }
@@ -258,12 +261,8 @@ func startClaudeInRex(ctx context.Context, dir, label string, o ControlOptions, 
 }
 
 // rexWaitForLink is waitForLink for the block of r: it reads the block
-// until a new Remote Control banner appears, for up to PollFor.
-func rexWaitForLink(ctx context.Context, r ControlResult, o ControlOptions) string {
-	base, err := rexScreen(ctx, r.RexSession, r.RexBlock)
-	if err != nil {
-		return ""
-	}
+// until it shows a Remote Control banner that base does not, for up to PollFor.
+func rexWaitForLink(ctx context.Context, r ControlResult, base string, o ControlOptions) string {
 	every, total := pollBounds(o)
 	deadline := time.Now().Add(total)
 	for {
@@ -293,7 +292,7 @@ func startNewRex(ctx context.Context, dir string, req api.StartRequest, o Contro
 	}
 	r.Outcome = OutcomeStarted
 	res := NewSessionResult{ControlResult: r, Dir: dir}
-	res.URL = rexWaitForLink(ctx, r, o)
+	res.URL = rexWaitForLink(ctx, r, "", o) // a new Claude has no earlier banner
 	switch {
 	case req.Prompt == "":
 	case res.URL == "":

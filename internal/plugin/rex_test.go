@@ -358,6 +358,11 @@ func TestRexResultWording(t *testing.T) {
 	if got := startResultFor("tower", resume.NewSessionResult{ControlResult: in}); got.Detail != "started in a new Rex session" || got.URL != rexLink {
 		t.Errorf("start: %+v", got)
 	}
+	tab := in
+	tab.RexShared = true
+	if got := startResultFor("tower", resume.NewSessionResult{ControlResult: tab}); got.Detail != "started in a new tab of a Rex session" {
+		t.Errorf("start in a tab: %+v", got)
+	}
 	in.Outcome = resume.OutcomeResumed
 	if got := resultFor(in); got.Detail != "resumed in a new Rex session" {
 		t.Errorf("resume: %+v", got)

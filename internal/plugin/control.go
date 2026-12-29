@@ -170,7 +170,11 @@ func inRex(detail string, r resume.ControlResult) string {
 	if r.RexBlock == "" {
 		return detail
 	}
-	return strings.Replace(detail, "herdr workspace", "Rex session", 1)
+	where := "Rex session"
+	if r.RexShared {
+		where = "tab of a Rex session"
+	}
+	return strings.Replace(detail, "herdr workspace", where, 1)
 }
 
 // recordRex puts the Rex session and block that r started Claude in on

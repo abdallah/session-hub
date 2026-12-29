@@ -251,6 +251,17 @@ func TestStartNewRex(t *testing.T) {
 			t.Errorf("writes %q, want the prompt as a paste, then Enter", w)
 		}
 	})
+	t.Run("link on the screen before the first read", func(t *testing.T) {
+		state := rextest.Fake(t)
+		rextest.Set(t, state, "frame", frame(rexBanner))
+		r := StartNew(context.Background(), sock, home, config, req, fastRex)
+		if r.Outcome != OutcomeStarted || r.URL != rcURL || r.PromptNote != "" {
+			t.Fatalf("got %+v err %v", r, r.Err)
+		}
+		if n := strings.Count(rextest.Read(t, state, "writes"), "fix the build"); n != 1 {
+			t.Errorf("prompt typed %d times, want once", n)
+		}
+	})
 	t.Run("no link: started, the first prompt not typed", func(t *testing.T) {
 		state := rextest.Fake(t)
 		r := StartNew(context.Background(), sock, home, config, req, fastRex)

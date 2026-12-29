@@ -35,7 +35,7 @@ Found by this test and not by the fakes:
 - `sessionhub start blu --rex` opened a new Rex session. `--rex=LABEL` opened a
   tab in it.
 
-Known issues:
+Known issues, fixed on 2026-12-29 after the rollout:
 
 - A start in a tab reports "started in a new Rex session".
 - One of two starts reported "link not seen"; the link was on the screen soon
