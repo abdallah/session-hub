@@ -13,6 +13,7 @@ import (
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 const moveID = "mv_AAAAAAAAAAAAAAAAAAAAAA"
@@ -182,7 +183,7 @@ func TestMoveKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if fi.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("key mode %v", fi.Mode().Perm())
 	}
 	if err := moveKey(&out, path, []string{"x"}); err == nil {

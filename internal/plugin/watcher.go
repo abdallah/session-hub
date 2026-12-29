@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
@@ -742,14 +741,6 @@ func (w *watcher) upsertFor(it client.Item) api.SessionUpsert {
 // socketID identifies the herdr socket file; a new herdr server makes a new
 // one.
 type socketID struct{ dev, ino uint64 }
-
-func statSocket(path string) (socketID, error) {
-	var st syscall.Stat_t
-	if err := syscall.Stat(path, &st); err != nil {
-		return socketID{}, err
-	}
-	return socketID{uint64(st.Dev), uint64(st.Ino)}, nil
-}
 
 // lockRetryFor is how long a new watcher keeps trying watcher.lock before it
 // concludes another watcher holds it.

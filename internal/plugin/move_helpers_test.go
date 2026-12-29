@@ -21,6 +21,7 @@ import (
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/herdr/herdrtest"
 	"github.com/abdallah/session-hub/internal/move"
+	"github.com/abdallah/session-hub/internal/ostest"
 	"github.com/abdallah/session-hub/internal/resume"
 	"github.com/abdallah/session-hub/internal/server"
 	"github.com/abdallah/session-hub/internal/store"
@@ -82,6 +83,7 @@ func newGitRepo(t *testing.T, base, name string) (origin, work string) {
 func fakeClaude(t *testing.T, script string) {
 	t.Helper()
 	dir := t.TempDir()
+	ostest.NeedsSh(t)
 	writeFile(t, filepath.Join(dir, "claude"), "#!/bin/sh\n"+script+"\n", 0o755)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -342,6 +344,7 @@ func newMoveEnv(t *testing.T, paneStatus string) *moveEnv {
 	// path that reads a default under the real home.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	t.Setenv("SESSIONHUB_CONFIG", filepath.Join(home, ".config", "sessionhub", "config.toml"))
 	t.Setenv("SESSIONHUB_STATE_DIR", filepath.Join(home, ".local", "state", "sessionhub"))
 	e := &moveEnv{order: &orderLog{}, base: t.TempDir(), claude: t.TempDir(), state: t.TempDir(), logs: &strings.Builder{}}

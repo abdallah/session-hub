@@ -29,6 +29,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("SESSIONHUB_STATE_DIR", filepath.Join(home, "state"))
 	t.Setenv("SESSIONHUB_CONFIG", filepath.Join(home, "config.toml"))

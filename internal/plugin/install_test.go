@@ -125,6 +125,7 @@ func (f *fakeHerdrCLI) run(_ context.Context, args ...string) ([]byte, error) {
 func TestInstallIdempotentAndUninstall(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	f := &fakeHerdrCLI{linked: map[string]string{}}
 	herdrRunner = f.run
 	defer func() { herdrRunner = defaultHerdrRunner }()
@@ -191,6 +192,7 @@ func TestInstallIdempotentAndUninstall(t *testing.T) {
 func TestInstallUsesInstalledBinary(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	f := &fakeHerdrCLI{linked: map[string]string{}}
 	herdrRunner = f.run
 	defer func() { herdrRunner = defaultHerdrRunner }()
@@ -235,6 +237,7 @@ func TestInstallUsesInstalledBinary(t *testing.T) {
 // reporting "already linked" with a manifest herdr never read.
 func TestInstallRestoresManifestWhenRelinkFails(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir()) // the same on Windows
 	f := &fakeHerdrCLI{linked: map[string]string{}}
 	herdrRunner = f.run
 	defer func() { herdrRunner = defaultHerdrRunner }()
@@ -285,6 +288,7 @@ func TestInstallRestoresManifestWhenRelinkFails(t *testing.T) {
 
 func TestInstallHerdrFailure(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir()) // the same on Windows
 	herdrRunner = func(context.Context, ...string) ([]byte, error) { return nil, os.ErrPermission }
 	defer func() { herdrRunner = defaultHerdrRunner }()
 	if _, err := install(context.Background(), "/opt/sessionhub", io.Discard); err == nil {

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
+	"slices"
 
 	"github.com/abdallah/session-hub/internal/claudemod"
 	"github.com/abdallah/session-hub/internal/cli"
@@ -129,6 +131,9 @@ var routes = map[string]handler{
 	"join":               join.Run,
 }
 
+// notOnWindows need herdr, a Unix terminal, or a server host.
+var notOnWindows = []string{"server", "machine", "attach", "install-plugin", "uninstall-plugin"}
+
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], routes, os.Stdout, os.Stderr))
 }
@@ -156,6 +161,10 @@ func run(ctx context.Context, args []string, routes map[string]handler, stdout, 
 	if !ok {
 		fmt.Fprintf(stderr, "sessionhub: unknown command %q\n\n%s", cmd, usage)
 		return 2
+	}
+	if runtime.GOOS == "windows" && slices.Contains(notOnWindows, cmd) {
+		fmt.Fprintf(stderr, "sessionhub: %s is not supported on Windows\n", cmd)
+		return 1
 	}
 	if cmd == "hook" {
 		// Hooks must never fail Claude Code: report errors and panics, exit 0.

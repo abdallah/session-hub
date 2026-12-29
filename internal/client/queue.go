@@ -11,9 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
+	"runtime"
 	"time"
 
+	"github.com/abdallah/session-hub/internal/filelock"
 	"github.com/abdallah/session-hub/internal/paths"
 )
 
@@ -59,17 +60,11 @@ func (q *Queue) lock() (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if err != syscall.EINTR {
-			break
-		}
-	}
-	if err != nil {
+	if err := filelock.Lock(f); err != nil {
 		f.Close()
 		return nil, err
 	}
-	return func() { f.Close() }, nil // closing the fd releases the flock
+	return func() { f.Close() }, nil // closing the file releases the lock
 }
 
 // Append adds one item: lock, write one line, fsync. It sets QueuedAt and ID
@@ -233,7 +228,12 @@ func sameItems(a, b []Item) bool {
 	return true
 }
 
+// syncDir makes a rename in dir durable. Windows refuses to sync a folder,
+// and NTFS journals the rename itself.
 func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return err

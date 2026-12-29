@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestPath(t *testing.T) {
@@ -113,7 +115,7 @@ func TestTrustKeepsOtherKeys(t *testing.T) {
 	if ok, _ := Trusted(p, "/home/me/Code"); ok {
 		t.Error("Trust trusted the parent")
 	}
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o640 {
+	if st, _ := os.Stat(p); st.Mode().Perm() != ostest.Perm(0o640) {
 		t.Errorf("mode %v, want 0640", st.Mode().Perm())
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".claude.json.sessionhub-*")); len(left) != 0 {
@@ -136,7 +138,7 @@ func TestTrustNewProjectAndNewFile(t *testing.T) {
 	if ok, _ := Trusted(missing, "/home/me/x"); !ok {
 		t.Error("created config doesn't trust it")
 	}
-	if st, _ := os.Stat(missing); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(missing); st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("new file mode %v, want 0600", st.Mode().Perm())
 	}
 }
@@ -176,9 +178,7 @@ func TestTrustRefuses(t *testing.T) {
 func TestTrustThroughSymlink(t *testing.T) {
 	real := writeConfig(t, `{"projects": {}}`)
 	link := filepath.Join(t.TempDir(), ".claude.json")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, real, link)
 	if err := Trust(link, "/home/me/x", "/home/me"); err != nil {
 		t.Fatal(err)
 	}

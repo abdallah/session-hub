@@ -10,6 +10,7 @@ import (
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/claudetrust"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestResolveStartDir(t *testing.T) {
@@ -24,12 +25,8 @@ func TestResolveStartDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "file"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(other, filepath.Join(home, "escape")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(home, "Code"), filepath.Join(home, "code-link")); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, other, filepath.Join(home, "escape"))
+	ostest.Symlink(t, filepath.Join(home, "Code"), filepath.Join(home, "code-link"))
 	app := filepath.Join(home, "Code", "app")
 	for _, tc := range []struct {
 		dir     string

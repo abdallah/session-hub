@@ -93,6 +93,7 @@ func TestStartRunnerOptOut(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	req.Machine = "tower"
 	if in := run(context.Background(), req); in.State != api.ControlFailed ||
 		in.Detail != home+" is not trusted by Claude on tower; open it once or pass --trust" {
@@ -137,15 +138,5 @@ func TestStartResultFor(t *testing.T) {
 		if got := startResultFor("tower", tc.r); got != tc.want {
 			t.Errorf("%+v: got %+v, want %+v", tc.r, got, tc.want)
 		}
-	}
-}
-
-func TestCommandLine(t *testing.T) {
-	got, err := commandLine(os.Getpid())
-	if err != nil || !strings.HasPrefix(got, os.Args[0]) || strings.Contains(got, "\x00") {
-		t.Fatalf("commandLine(self) = %q, %v; want it to start with %q", got, err, os.Args[0])
-	}
-	if _, err := commandLine(1 << 30); err == nil {
-		t.Error("a PID that doesn't exist has a command line")
 	}
 }

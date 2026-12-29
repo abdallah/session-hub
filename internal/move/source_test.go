@@ -7,12 +7,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 // fakeClaude writes an executable script named claude and returns its path.
 func fakeClaude(t *testing.T, script string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "claude")
+	ostest.NeedsSh(t)
 	writeFile(t, p, "#!/bin/sh\n"+script+"\n", 0o755)
 	return p
 }

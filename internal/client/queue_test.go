@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 // TestMain doubles as the crash helper: when SESSIONHUB_QUEUE_HELPER is set the test
@@ -46,7 +48,8 @@ func helperAppend() {
 func helperDrainKill() {
 	q := NewQueue(os.Getenv("SESSIONHUB_QUEUE_DIR"))
 	_ = q.Drain(func(items []Item) []Item {
-		syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		self, _ := os.FindProcess(os.Getpid())
+		self.Kill()
 		select {}
 	})
 	os.Exit(3)
@@ -81,7 +84,7 @@ func TestQueueAppendDrainRoundTrip(t *testing.T) {
 		}
 	}
 	st, err := os.Stat(q.file())
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Fatalf("queue file mode = %v, err %v", st.Mode().Perm(), err)
 	}
 	// fn sends a and c, keeps b.
@@ -154,7 +157,7 @@ func TestQueueKillDuringAppendsLosesNothing(t *testing.T) {
 		for sc.Scan() {
 			acked[sc.Text()] = true
 			if n++; n == 20+round*15 {
-				cmd.Process.Signal(syscall.SIGKILL)
+				cmd.Process.Kill()
 				break
 			}
 		}
@@ -193,9 +196,13 @@ func TestQueueKillDuringDrainKeepsFileIntact(t *testing.T) {
 		q.Append(newItem(id))
 	}
 	before, _ := os.ReadFile(q.file())
+	killed := -1 // by a signal
+	if runtime.GOOS == "windows" {
+		killed = 1
+	}
 	cmd := helperCmd(t, "drain-kill", dir, "")
 	err := cmd.Run()
-	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != -1 {
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != killed {
 		t.Fatalf("helper should die by signal, got %v", err)
 	}
 	after, _ := os.ReadFile(q.file())

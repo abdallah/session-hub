@@ -13,13 +13,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/detach"
 	"github.com/abdallah/session-hub/internal/gitinfo"
 	"github.com/abdallah/session-hub/internal/herdr"
 	"github.com/abdallah/session-hub/internal/paths"
@@ -286,7 +286,7 @@ func startDetached(cmd *exec.Cmd) error {
 		return nil
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil // /dev/null
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = detach.Attr()
 	if err := cmd.Start(); err != nil {
 		return err
 	}

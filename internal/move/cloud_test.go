@@ -62,7 +62,7 @@ func TestPushCloudBranchLeavesTreeAlone(t *testing.T) {
 		t.Fatalf("branch %q %v", branch, err)
 	}
 	slices.Sort(skipped)
-	if want := []string{".env.local", "CONF/.ENV", "certs/server.pem", "conf/.env.prod", "deploy.key", "link", "prod.tfvars"}; !slices.Equal(skipped, want) {
+	if want := []string{".env.local", upperEnv(), "certs/server.pem", "conf/.env.prod", "deploy.key", "link", "prod.tfvars"}; !slices.Equal(skipped, noLink(want)) {
 		t.Errorf("skipped %q, want %q", skipped, want)
 	}
 	if after := treeState(t, work); after != before {
@@ -94,7 +94,7 @@ func TestPushCloudBranchLeavesTreeAlone(t *testing.T) {
 	if got := gitT(t, origin, "show", commit+":conf/.env.prod"); got != "secret" {
 		t.Errorf("conf/.env.prod in the cloud commit: %q", got)
 	}
-	if got := gitT(t, origin, "show", commit+":CONF/.ENV"); got != "upper secret" {
+	if got := gitT(t, origin, "show", commit+":"+upperEnv()); got != "upper secret" {
 		t.Errorf("CONF/.ENV in the cloud commit: %q", got)
 	}
 	// A retry replaces the branch sessionhub pushed, with a lease on that commit.

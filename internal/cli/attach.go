@@ -83,7 +83,7 @@ func RunAttach(ctx context.Context, args []string) error {
 	}
 	report()
 	winch := make(chan os.Signal, 1)
-	signal.Notify(winch, syscall.SIGWINCH)
+	notifyResize(winch)
 	defer signal.Stop(winch)
 	go func() {
 		for range winch {

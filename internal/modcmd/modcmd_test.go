@@ -35,6 +35,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	t.Setenv("SESSIONHUB_CONFIG", filepath.Join(home, "config.toml"))
 	t.Setenv("SESSIONHUB_STATE_DIR", filepath.Join(home, "state"))
 	st, err := store.Open(filepath.Join(home, "sessionhub.db"), store.Options{StaleAfter: 5 * time.Minute})

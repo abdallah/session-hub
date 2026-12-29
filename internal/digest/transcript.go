@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
@@ -125,13 +124,6 @@ func TranscriptPath(claudeDir, id string) (string, error) {
 		return "", ErrNoTranscript
 	}
 	return m[0], nil
-}
-
-func identity(fi os.FileInfo) (dev, ino uint64) {
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		return uint64(st.Dev), uint64(st.Ino)
-	}
-	return 0, 0
 }
 
 // replaced reports whether the file at p is not the one st read: it shrank

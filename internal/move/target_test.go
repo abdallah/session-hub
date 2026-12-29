@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestProjectDir(t *testing.T) {
@@ -46,7 +49,7 @@ func TestWriteSession(t *testing.T) {
 	proj := filepath.Join(claude, "projects", "-home-user-proj")
 	for _, p := range []string{filepath.Join(proj, testSessionID+".jsonl"), filepath.Join(proj, testSessionID, "subagents", "a.jsonl"),
 		filepath.Join(claude, "file-history", testSessionID, "x@v1")} {
-		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != ostest.Perm(0o600) {
 			t.Errorf("%s: %v %v", p, fi, err)
 		}
 	}
@@ -200,7 +203,7 @@ func TestPrepareCloneApplyUndo(t *testing.T) {
 			t.Errorf("%s: %q, want %q", f, got, want)
 		}
 	}
-	if fi, _ := os.Stat(filepath.Join(clone, "run.sh")); fi.Mode().Perm()&0o111 == 0 {
+	if fi, _ := os.Stat(filepath.Join(clone, "run.sh")); fi.Mode().Perm()&0o111 == 0 && runtime.GOOS != "windows" {
 		t.Error("run.sh lost its executable bit")
 	}
 	if _, err := os.Stat(filepath.Join(clone, "gone.txt")); !os.IsNotExist(err) {
@@ -275,9 +278,7 @@ func TestApplyRefusesLinkedFolder(t *testing.T) {
 	origin, work := dirtyRepo(t)
 	clone := moved(t, origin)
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(clone, "notes")); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, outside, filepath.Join(clone, "notes"))
 	data, _ := buildFor(t, work, newClaudeDir(t, testSessionID))
 	b, err := Extract(data)
 	if err != nil {

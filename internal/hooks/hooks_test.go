@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/filelock"
 )
 
 const sessionID = "6fb035d6-af8d-4901-95ca-62ffa95b54c3"
@@ -571,7 +571,7 @@ func TestWatcherLockDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if held, err := filelock.TryLock(f); held || err != nil {
 		t.Fatal(err)
 	}
 	if !watcherRunning(dir) {

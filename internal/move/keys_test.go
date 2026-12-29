@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestKeyPathFollowsHubConfig(t *testing.T) {
@@ -29,7 +31,7 @@ func TestLoadOrCreateKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if fi.Mode().Perm() != ostest.Perm(0o600) {
 		t.Fatalf("key file mode %v; want 0600", fi.Mode().Perm())
 	}
 	data, _ := os.ReadFile(path)
@@ -51,6 +53,9 @@ func TestLoadOrCreateKey(t *testing.T) {
 
 	// A key file others can read is refused, not used or replaced.
 	for _, mode := range []os.FileMode{0o644, 0o640} {
+		if runtime.GOOS == "windows" {
+			break // the folder's ACL keeps others out; there are no modes
+		}
 		if err := os.Chmod(path, mode); err != nil {
 			t.Fatal(err)
 		}

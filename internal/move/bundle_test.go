@@ -10,12 +10,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 var bundleNow = time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
@@ -27,12 +30,12 @@ func dirtyRepo(t *testing.T) (origin, work string) {
 	t.Helper()
 	origin, work = newRepo(t)
 	writeFile(t, filepath.Join(work, "conf", ".env.prod"), "secret\n", 0o600)
-	writeFile(t, filepath.Join(work, "CONF", ".ENV"), "upper secret\n", 0o600)
-	gitT(t, work, "add", "conf/.env.prod", "CONF/.ENV")
+	writeFile(t, filepath.Join(work, upperEnv()), "upper secret\n", 0o600)
+	gitT(t, work, "add", "conf/.env.prod", upperEnv())
 	gitT(t, work, "commit", "-q", "-m", "tracked secret")
 	gitT(t, work, "push", "-q")
 	writeFile(t, filepath.Join(work, "conf", ".env.prod"), "secret\nrotated\n", 0o600)
-	writeFile(t, filepath.Join(work, "CONF", ".ENV"), "upper secret\nUPPER-ROTATED\n", 0o600)
+	writeFile(t, filepath.Join(work, upperEnv()), "upper secret\nUPPER-ROTATED\n", 0o600)
 	writeFile(t, filepath.Join(work, "a.txt"), "one\nstaged\n", 0o644)
 	gitT(t, work, "add", "a.txt")
 	writeFile(t, filepath.Join(work, "a.txt"), "one\nstaged\nunstaged\n", 0o644)
@@ -45,8 +48,10 @@ func dirtyRepo(t *testing.T) (origin, work string) {
 	for _, s := range []string{".env.local", "certs/server.pem", "deploy.key", "prod.tfvars"} {
 		writeFile(t, filepath.Join(work, s), "secret\n", 0o600)
 	}
-	if err := os.Symlink("a.txt", filepath.Join(work, "link")); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS != "windows" { // a link needs admin rights there
+		if err := os.Symlink("a.txt", filepath.Join(work, "link")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	writeFile(t, filepath.Join(work, "build", "out.o"), "object", 0o644)
 	return origin, work
@@ -106,7 +111,7 @@ func TestBuildAndExtract(t *testing.T) {
 		t.Errorf("untracked %q", got)
 	}
 	for _, f := range b.Untracked {
-		if f.Exec != (f.Name == "run.sh") {
+		if f.Exec != (f.Name == "run.sh" && runtime.GOOS != "windows") {
 			t.Errorf("%s: exec %v", f.Name, f.Exec)
 		}
 	}
@@ -137,7 +142,7 @@ func TestBuildSkipsSecrets(t *testing.T) {
 	data, man := buildFor(t, work, newClaudeDir(t, testSessionID))
 	skipped := slices.Clone(man.Skipped)
 	slices.Sort(skipped)
-	if want := []string{".env.local", "CONF/.ENV", "certs/server.pem", "conf/.env.prod", "deploy.key", "link", "prod.tfvars"}; !slices.Equal(skipped, want) {
+	if want := []string{".env.local", upperEnv(), "certs/server.pem", "conf/.env.prod", "deploy.key", "link", "prod.tfvars"}; !slices.Equal(skipped, noLink(want)) {
 		t.Errorf("skipped %q, want %q", skipped, want)
 	}
 	// The skipped names are in the manifest on purpose; their content, the
@@ -530,16 +535,12 @@ func TestBuildSkipsTreeLinks(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "outside")
 	writeFile(t, filepath.Join(outside, "leak@v1"), "OUTSIDE-DATA", 0o600)
 	side := filepath.Join(claude, "projects", "-home-user-proj", testSessionID)
-	if err := os.Symlink(filepath.Join(outside, "leak@v1"), filepath.Join(side, "tool-results", "l.txt")); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, filepath.Join(outside, "leak@v1"), filepath.Join(side, "tool-results", "l.txt"))
 	hist := filepath.Join(claude, "file-history", testSessionID)
 	if err := os.RemoveAll(hist); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, hist); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, outside, hist)
 	data, man := buildFor(t, work, claude)
 	skipped := slices.Clone(man.Skipped)
 	slices.Sort(skipped)

@@ -760,6 +760,7 @@ func readLog(t *testing.T, p string) []string {
 
 func TestInstallAndUninstall(t *testing.T) {
 	t.Setenv("HOME", "/home/test")
+	t.Setenv("USERPROFILE", "/home/test") // the same on Windows
 	logPath := fakeClaude(t, "exit 0")
 	if err := RunInstall(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -779,6 +780,7 @@ func TestInstallAndUninstall(t *testing.T) {
 
 func TestInstallReplacesExisting(t *testing.T) {
 	t.Setenv("HOME", "/home/test")
+	t.Setenv("USERPROFILE", "/home/test") // the same on Windows
 	marker := filepath.Join(t.TempDir(), "removed")
 	// add fails until remove has run.
 	logPath := fakeClaude(t, `case "$2" in

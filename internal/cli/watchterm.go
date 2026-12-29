@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -63,6 +64,9 @@ func withRawTerminal(stty sttyFunc, out io.Writer, fn func() error) error {
 // closing) end the loop, so the terminal is restored. In raw mode Ctrl+C is
 // a key, not a signal.
 func (e *env) runWatch(ctx context.Context) error {
+	if runtime.GOOS == "windows" {
+		return errors.New("inbox --watch: not supported on Windows; use sessionhub inbox")
+	}
 	if e.isTerminal == nil || !e.isTerminal() {
 		return errors.New("inbox --watch: stdin and stdout must be a terminal")
 	}
@@ -72,7 +76,7 @@ func (e *env) runWatch(ctx context.Context) error {
 		keys := make(chan []byte)
 		go readKeys(os.Stdin, keys)
 		winch := make(chan os.Signal, 1)
-		signal.Notify(winch, syscall.SIGWINCH)
+		notifyResize(winch)
 		defer signal.Stop(winch)
 		t := time.NewTicker(watchRefresh)
 		defer t.Stop()

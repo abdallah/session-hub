@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/ostest"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -38,6 +39,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, home: t.TempDir(), bin: t.TempDir(), out: &bytes.Buffer{}, failFor: map[string]error{}}
 	e.sshLog = filepath.Join(e.home, "ssh.log")
 	t.Setenv("HOME", e.home)
+	t.Setenv("USERPROFILE", e.home) // the same on Windows
 	t.Setenv("PATH", e.bin)
 	t.Setenv("SESSIONHUB_CONFIG", filepath.Join(e.home, "cfg", "config.toml"))
 	t.Setenv("SESSIONHUB_SERVER_CONFIG", filepath.Join(e.home, "cfg", "server.toml"))
@@ -131,7 +133,7 @@ func TestJoinOverSSH(t *testing.T) {
 		t.Errorf("config = %+v", cfg)
 	}
 	st, err := os.Stat(os.Getenv("SESSIONHUB_CONFIG"))
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("config mode = %v, err %v; want 0600", st.Mode().Perm(), err)
 	}
 	if got := strings.Join(e.calls, ","); got != "plugin,hooks,mcp" {

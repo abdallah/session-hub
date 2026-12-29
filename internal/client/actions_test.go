@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestActionCallsRequestShape(t *testing.T) {
@@ -91,7 +92,7 @@ func TestInstructionsCopy(t *testing.T) {
 	if err := SaveInstructions(path, list); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Fatalf("mode %v %v", st.Mode().Perm(), err)
 	}
 	got, err := LoadInstructions(path)

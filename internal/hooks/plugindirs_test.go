@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 const modDir = "/home/u/.local/share/sessionhub/claude-mod"
@@ -129,7 +131,7 @@ func TestEditSettingsBacksUp(t *testing.T) {
 	if b, _ := os.ReadFile(backup); string(b) != "{\"x\": 1}\n" {
 		t.Errorf("backup holds %q", b)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
+	if st, _ := os.Stat(path); st.Mode().Perm() != ostest.Perm(0o640) {
 		t.Errorf("mode %v, want 0640", st.Mode().Perm())
 	}
 	changed, _, err = EditSettings(path, now, add)
@@ -143,6 +145,7 @@ func TestEditSettingsBacksUp(t *testing.T) {
 func TestInstallHooksModHint(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	run := func() string {
 		t.Helper()
@@ -152,7 +155,7 @@ func TestInstallHooksModHint(t *testing.T) {
 		}
 		old := os.Stdout
 		os.Stdout = w
-		err = RunInstall(context.Background(), []string{"--binary", "/opt/sessionhub"})
+		err = RunInstall(context.Background(), []string{"--binary", ostest.Abs("/opt/sessionhub")})
 		os.Stdout = old
 		w.Close()
 		out, _ := io.ReadAll(r)

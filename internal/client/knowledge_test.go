@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestNewKnowledgeID(t *testing.T) {
@@ -78,7 +79,7 @@ func TestRefreshKnowledge(t *testing.T) {
 	if changed, err := RefreshKnowledge(ctx, c, path); err != nil || !changed {
 		t.Fatalf("first: %v %v", changed, err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(path); st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("mode = %v", st.Mode().Perm())
 	}
 	if changed, err := RefreshKnowledge(ctx, c, path); err != nil || changed {

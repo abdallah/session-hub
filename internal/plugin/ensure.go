@@ -1,15 +1,16 @@
 package plugin
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/abdallah/session-hub/internal/detach"
+	"github.com/abdallah/session-hub/internal/filelock"
 )
 
 // State dir files owned by the plugin.
@@ -29,19 +30,9 @@ func tryLock(path string) (f *os.File, held bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err != syscall.EINTR {
-			break
-		}
-	}
-	if errors.Is(err, syscall.EWOULDBLOCK) {
+	if held, err = filelock.TryLock(f); held || err != nil {
 		f.Close()
-		return nil, true, nil
-	}
-	if err != nil {
-		f.Close()
-		return nil, false, err
+		return nil, held, err
 	}
 	return f, false, nil
 }
@@ -88,7 +79,7 @@ func spawnWatcher(stateDir, exe string) (*os.Process, error) {
 	defer devnull.Close()
 	cmd := exec.Command(exe, "plugin", "watch")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, devnull, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = detach.Attr()
 	cmd.Env = watcherEnv(os.Environ())
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -115,9 +106,9 @@ func isWatcher(cmdline string) bool {
 	return strings.HasSuffix(cmdline, " plugin watch") || strings.HasSuffix(cmdline, "sessionhub watch")
 }
 
-// stopWatcher sends SIGTERM to the watcher that holds the lock and waits up to
-// timeout for it to release the lock. It checks the process's command line
-// first (isWatcher), so a reused PID is never signalled. It reports whether a watcher was stopped.
+// stopWatcher ends (endProcess) the watcher that holds the lock and waits up to
+// timeout for it to release the lock. It checks the process
+// first (isWatcherPID), so a reused PID is never signalled. It reports whether a watcher was stopped.
 func stopWatcher(stateDir string, timeout time.Duration) (bool, error) {
 	path := filepath.Join(stateDir, watcherLockFile)
 	running, err := watcherRunning(stateDir)
@@ -132,11 +123,10 @@ func stopWatcher(stateDir string, timeout time.Duration) (bool, error) {
 	if err != nil || pid <= 1 {
 		return false, fmt.Errorf("watcher lock %s has no PID", path)
 	}
-	cmdline, err := commandLine(pid)
-	if err != nil || !isWatcher(cmdline) {
+	if !isWatcherPID(pid) {
 		return false, fmt.Errorf("process %d holding %s is not a sessionhub watcher", pid, path)
 	}
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+	if err := endProcess(pid); err != nil {
 		return false, err
 	}
 	deadline := time.Now().Add(timeout)

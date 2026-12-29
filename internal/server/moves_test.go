@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/ostest"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -98,7 +99,7 @@ func TestMoveRoutesFlow(t *testing.T) {
 	}
 	path := filepath.Join(e.moveDir, mv.ID+".sealed")
 	fi, err := os.Stat(path)
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || fi.Mode().Perm() != ostest.Perm(0o600) {
 		t.Fatalf("bundle file: %v %v", fi, err)
 	}
 	if di, _ := os.Stat(e.moveDir); di.Mode().Perm() != 0o700 {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 // loginServer answers POST /login/{code} with status, setting the session
@@ -75,7 +76,7 @@ func TestAttachRedeemsLoginURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if fi.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
 	}
 	var g guestLogin

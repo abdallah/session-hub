@@ -2,12 +2,12 @@ package digest
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/abdallah/session-hub/internal/paths"
+
+	"github.com/abdallah/session-hub/internal/filelock"
 )
 
 // Reader reads transcripts and keeps per-session state. Empty fields take
@@ -100,11 +100,8 @@ func lock(dir, id string) (unlock func(), ok bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if held, err := filelock.TryLock(f); held || err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, false, nil
-		}
 		return nil, false, err
 	}
 	return func() { f.Close() }, true, nil

@@ -23,6 +23,7 @@ import (
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/move"
+	"github.com/abdallah/session-hub/internal/ostest"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -605,9 +606,7 @@ func TestMoveInUndoAfterApplyFailure(t *testing.T) {
 	// notes/new.md fails after the patch went in. bluebox's own file is not the
 	// move's and must survive the undo.
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(tt.clone, "notes")); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, outside, filepath.Join(tt.clone, "notes"))
 	writeFile(t, filepath.Join(tt.clone, "mine.txt"), "bluebox's own\n", 0o644)
 	in := e.packed(t)
 	tt.mover.handle(ctx, e.sessionhub.client(t, e.sessionhub.bluebox), in)
@@ -931,9 +930,7 @@ func TestMoveInRefusesLinkedSessionDir(t *testing.T) {
 	}
 	tt := newTargetEnv(t, e)
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(tt.clone, "sub")); err != nil {
-		t.Fatal(err)
-	}
+	ostest.Symlink(t, outside, filepath.Join(tt.clone, "sub"))
 	before := cloneState(t, tt.clone)
 	in := e.packed(t)
 	tt.mover.handle(ctx, e.sessionhub.client(t, e.sessionhub.bluebox), in)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/abdallah/session-hub/internal/ostest"
 	"github.com/abdallah/session-hub/internal/rex"
 )
 
@@ -95,6 +96,7 @@ func FakeWSL(t *testing.T) string {
 
 func fake(t *testing.T, cmds map[string]string) string {
 	t.Helper()
+	ostest.NeedsSh(t)
 	state, bin := t.TempDir(), t.TempDir()
 	for name, data := range cmds {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(data), 0o755); err != nil {

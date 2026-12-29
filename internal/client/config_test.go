@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestConfigSaveLoad(t *testing.T) {
@@ -22,7 +24,7 @@ func TestConfigSaveLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := os.Stat(path)
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Fatalf("mode = %v, err %v", st.Mode().Perm(), err)
 	}
 	got, err := LoadConfig()
@@ -34,7 +36,7 @@ func TestConfigSaveLoad(t *testing.T) {
 	if err := want.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(path); st.Mode().Perm() != ostest.Perm(0o600) {
 		t.Errorf("mode after overwrite = %v", st.Mode().Perm())
 	}
 	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".config-*")); len(m) != 0 {

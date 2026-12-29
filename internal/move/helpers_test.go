@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,4 +83,23 @@ func newClaudeDir(t *testing.T, id string) string {
 	writeFile(t, filepath.Join(proj, id, "tool-results", "r1.txt"), "tool output\n", 0o600)
 	writeFile(t, filepath.Join(dir, "file-history", id, "abc@v1"), "snapshot\n", 0o600)
 	return dir
+}
+
+// upperEnv is conf/.env.prod's twin in a folder that differs only in case,
+// or in the same folder on Windows, where names ignore case.
+func upperEnv() string {
+	if runtime.GOOS == "windows" {
+		return "conf/.ENV"
+	}
+	return "CONF/.ENV"
+}
+
+// noLink is names, sorted, without the symbolic link that dirtyRepo can't
+// make on Windows.
+func noLink(names []string) []string {
+	slices.Sort(names)
+	if runtime.GOOS != "windows" {
+		return names
+	}
+	return slices.DeleteFunc(names, func(n string) bool { return n == "link" })
 }

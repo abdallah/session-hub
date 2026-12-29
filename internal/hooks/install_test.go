@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 const testBinary = "/home/user/.local/bin/sessionhub"
@@ -326,7 +328,7 @@ func TestFileInstallBackupAndConfigDir(t *testing.T) {
 	if b, _ := os.ReadFile(backup); string(b) != realisticSettings {
 		t.Error("backup differs from the original")
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
+	if st, _ := os.Stat(path); st.Mode().Perm() != ostest.Perm(0o640) {
 		t.Errorf("mode = %v", st.Mode().Perm())
 	}
 
@@ -366,7 +368,7 @@ func TestFileInstallCreatesMissingFileAndFollowsSymlink(t *testing.T) {
 	real := filepath.Join(dir, "dotfiles-settings.json")
 	link := filepath.Join(dir, "link.json")
 	os.WriteFile(real, []byte("{}\n"), 0o600)
-	os.Symlink(real, link)
+	ostest.Symlink(t, real, link)
 	if _, _, err := installFile(installOpts{settings: link, binary: testBinary}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -394,8 +396,8 @@ func TestMalformedFileIsNotModified(t *testing.T) {
 }
 
 func TestParseOpts(t *testing.T) {
-	o, err := parseOpts("install-hooks", []string{"--settings", "/x/s.json", "--binary", "/x/sessionhub"})
-	if err != nil || o.settings != "/x/s.json" || o.binary != "/x/sessionhub" {
+	o, err := parseOpts("install-hooks", []string{"--settings", "/x/s.json", "--binary", ostest.Abs("/x/sessionhub")})
+	if err != nil || o.settings != "/x/s.json" || o.binary != ostest.Abs("/x/sessionhub") {
 		t.Errorf("o = %+v, err = %v", o, err)
 	}
 	if _, err := parseOpts("install-hooks", []string{"--binary", "sessionhub"}); err == nil {

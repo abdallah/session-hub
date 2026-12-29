@@ -4,6 +4,7 @@ package paths
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 func home() string {
@@ -52,7 +53,11 @@ func ModDir() string {
 
 // Binary is the installed sessionhub binary used in manifests and hook entries.
 func Binary() string {
-	return filepath.Join(home(), ".local", "bin", "sessionhub")
+	name := "sessionhub"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(home(), ".local", "bin", name)
 }
 
 // HerdrSocket is the herdr Unix socket. Override: HERDR_SOCKET_PATH.

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestNormalizeRemote(t *testing.T) {
@@ -67,8 +69,9 @@ func TestGitEnvBatchMode(t *testing.T) {
 func TestDefaultRoots(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	got := DefaultRoots([]string{"~/src", "/opt/x", "relative", "/opt/x/"})
-	want := []string{filepath.Join(home, "Code"), filepath.Join(home, "src"), "/opt/x"}
+	t.Setenv("USERPROFILE", home) // the same on Windows
+	got := DefaultRoots([]string{"~/src", ostest.Abs("/opt/x"), "relative", ostest.Abs("/opt/x/")})
+	want := []string{filepath.Join(home, "Code"), filepath.Join(home, "src"), ostest.Abs("/opt/x")}
 	if !slices.Equal(got, want) {
 		t.Errorf("DefaultRoots = %q, want %q", got, want)
 	}

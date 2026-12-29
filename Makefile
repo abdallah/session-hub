@@ -4,13 +4,20 @@ VERSION ?= $(shell git describe --always --dirty)
 # run `make deploy DEPLOY_HOST=myserver`.
 DEPLOY_HOST ?=
 
-.PHONY: build test lint install clean deploy
+.PHONY: build test test-windows lint install clean deploy
 
 build:
 	CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=$(VERSION)" -o bin/sessionhub ./cmd/sessionhub
 
 test:
 	go test ./...
+
+# test-windows runs the tests of PKG on the Windows side of WSL, with an empty
+# profile folder so they can't touch the real one:
+# make test-windows PKG="client move" RUN=TestX
+test-windows:
+	@test -n "$(PKG)" || { echo 'set PKG, e.g. make test-windows PKG="client move"'; exit 1; }
+	@sh scripts/test-windows.sh "$(PKG)" "$(RUN)"
 
 lint:
 	test -z "$$(gofmt -l .)"

@@ -2,6 +2,7 @@ package paths
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -25,10 +26,11 @@ func TestPaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name+" default", func(t *testing.T) {
 			t.Setenv("HOME", h)
+			t.Setenv("USERPROFILE", h) // the same on Windows
 			if tt.env != "" {
 				t.Setenv(tt.env, "")
 			}
-			if got, want := tt.fn(), filepath.Join(h, tt.def); got != want {
+			if got, want := tt.fn(), filepath.Join(h, tt.def); strings.TrimSuffix(got, ".exe") != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		})
@@ -37,6 +39,7 @@ func TestPaths(t *testing.T) {
 		}
 		t.Run(tt.name+" override", func(t *testing.T) {
 			t.Setenv("HOME", h)
+			t.Setenv("USERPROFILE", h) // the same on Windows
 			t.Setenv(tt.env, "/custom/path")
 			if got := tt.fn(); got != "/custom/path" {
 				t.Errorf("got %q, want /custom/path", got)

@@ -7,10 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/filelock"
 )
 
 // upsertFor builds the registration used when the server answers 404 to an
@@ -128,10 +128,8 @@ func watcherRunning(stateDir string) bool {
 		return false
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return err == syscall.EWOULDBLOCK
-	}
-	return false // we hold it now; closing the file releases it
+	held, _ := filelock.TryLock(f)
+	return held // if we hold it now, closing the file releases it
 }
 
 // claudePID returns the nearest ancestor that is the Claude Code binary, else
