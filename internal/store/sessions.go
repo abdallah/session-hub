@@ -452,6 +452,10 @@ func (s *Store) AddEvent(ctx context.Context, machineID int64, id string, e api.
 		q += `, last_prompt = CASE WHEN last_prompt_at IS NULL OR last_prompt_at <= ? THEN ? ELSE last_prompt END,
 			last_prompt_at = CASE WHEN last_prompt_at IS NULL OR last_prompt_at <= ? THEN ? ELSE last_prompt_at END`
 		args = append(args, formatTS(ts), prompt, formatTS(ts), formatTS(ts))
+		if !automatedPrompt(prompt) {
+			q += `, last_user_prompt_at = CASE WHEN last_user_prompt_at IS NULL OR last_user_prompt_at <= ? THEN ? ELSE last_user_prompt_at END`
+			args = append(args, formatTS(ts), formatTS(ts))
+		}
 	}
 	args = append(args, id)
 	if _, err := tx.ExecContext(ctx, q+" WHERE id = ?", args...); err != nil {

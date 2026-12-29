@@ -68,6 +68,8 @@ commands:
   move --status <move-id>       show a move
   move-key                      print this machine's move key fingerprint
   start <machine> [--dir D] [-m T]  start a new session with Remote Control on
+  schedule add|ls|show|run|rm   send a prompt at a set time or on a cron schedule
+  calendar [ls]|add|rm <email>  connect Google accounts; #claude events send prompts
   digest <id> | --all           send session digests to the sessionhub
   resume [--remote-control] <id>  resume a session on this machine
   remote-control <id>           turn on Remote Control for a running session
@@ -119,6 +121,8 @@ var routes = map[string]handler{
 	"move":               cli.RunMove,
 	"move-key":           cli.RunMoveKey,
 	"start":              cli.RunStart,
+	"schedule":           cli.RunSchedule,
+	"calendar":           cli.RunCalendar,
 	"digest":             digest.Run,
 	"resume":             resume.Run,
 	"remote-control":     resume.RunRemoteControl,

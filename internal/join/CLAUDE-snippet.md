@@ -18,6 +18,9 @@ is doing from the sessionhub dashboard or the herdr sidebar without opening it.
   commands. No notes for steps inside a piece of work.
 - When I ask you to park, save, or remember an idea for later, run
   `sessionhub idea "<idea>"` and carry on with the current work.
+- When a prompt must run later or on a cron schedule and survive this session,
+  run `sessionhub schedule add "<UTC time or cron>" -m "<prompt>"` instead of
+  `CronCreate`.
 - Call `propose_knowledge` when I correct a fact about the environment, state a
   convention, or a decision is made. Pick the narrowest true scope, and write
   names of secrets only, never values.

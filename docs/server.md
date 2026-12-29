@@ -44,9 +44,11 @@ because a Telegram setting never stops the server.
 | `public_url` | `https://sessionhub.example.com` | The URL clients use. `sessionhub machine add` prints it. |
 | `read_token` | none | Ignored. The server logs a warning when it is set. Delete it once you no longer need to roll back to a release before web sign-in. |
 | `stale_after` | `5m` | A Go duration. A session with no write for longer than this is `stale`. |
+| `owner_names` | none | Names that mark a `waiting_on` item as yours, for example `["Sam"]`. The others go under **Waiting on others** and don't alert. See [Inbox](#inbox). |
 | `telegram_bot_token` | none | A Telegram bot token, in quotes. An unquoted token (`123456:ABC...`) is a TOML syntax error and stops the server. With `telegram_chat_id`, turns on alerts for **Move failed**, **Blocked**, and **Waiting on you** inbox items. Never logged. |
 | `telegram_chat_id` | none | The chat the alerts go to, as a quoted string (`"-1001234567890"` for a group) or an integer. Any other type turns alerts off and logs why. |
 | `task_ticket_url` | none | Link for a ticket ref in a note; `{ref}` is the ref, for example `"https://example.youtrack.cloud/issue/{ref}"`. Must be an `http` or `https` URL with a host. |
+| `google_client_id`, `google_client_secret` | none | The OAuth client for [Google Calendar](#google-calendar). Set both or neither. The secret is never logged. |
 | `task_mr_url` | none | Link for a merge request ref (`!NNNN`) in a note; `{n}` is the number. Same rules. |
 
 Example:
@@ -226,6 +228,14 @@ The server compares machine tokens in constant time. It looks up a session by it
 | `POST /v1/messages/{id}/result` | machine (the message's) | `200`, the `Message` | The mod's result for a message (`MessageResultIn`). |
 | `POST /v1/machines/{name}/start` | machine, or cookie with `X-Hub-Action: start` | `202`, the `StartRequest` | Ask the machine's watcher to start a new session (`StartIn`). `404` unknown machine, `409` watcher offline, `429` at 5 pending. See [Starting sessions](#starting-sessions). |
 | `GET /v1/starts/{id}` | read | `200`, the `StartRequest` | One start request and its state. |
+| `POST /v1/schedules` | machine, or cookie with `X-Hub-Action: start` | `201`, the `Schedule` | Send a prompt at a set time or on a cron schedule (`ScheduleIn`). `400` bad time, cron, or zone, `404` unknown session or machine, `409` at 100 active. See [Schedules](#schedules). |
+| `GET /v1/schedules` | read | `200`, a list of `Schedule` | Every schedule, the next one due first. |
+| `POST /v1/calendars` | machine | `201`, a `CalendarLink` | A one-time Google link that connects an account (`CalendarIn`: `machine` and `dir`). `404` unknown machine, `409` when Google Calendar is off. |
+| `GET /v1/calendars` | read | `200`, a list of `Calendar` | The connected accounts. Never a token. |
+| `DELETE /v1/calendars/{email}` | machine | `204`; `404` unknown | Disconnect an account, drop its waiting schedules, and ask Google to end the access. |
+| `GET /google/callback` | none; needs the link's one-time `state` | `200`, a page | Where Google sends the browser after the consent page. |
+| `POST /v1/schedules/{id}/run` | machine, or cookie with `X-Hub-Action: start` | `202`, the `Schedule` | Run it now. `409` while a run is in progress. |
+| `DELETE /v1/schedules/{id}` | machine, or cookie with `X-Hub-Action: start` | `204`; `404` unknown | Remove a schedule. |
 | `POST /v1/logins` | machine | `201`, `Login` | Create a one-time sign-in link (`LoginIn`). `session`, if set, limits the browser to that session; the answer carries its full ID. `400` bad name, `404` unknown session, `409` name taken, `429` at 5 unused links. |
 | `GET /v1/web-sessions` | machine | `200`, `WebSessionList` | Signed-in browsers, by name. Never a token or hash. |
 | `DELETE /v1/web-sessions/{id}` | machine | `204`; `404` unknown | Sign a browser out. |
@@ -276,11 +286,11 @@ the page keeps the state until you reload. While the filter has text, every
 machine with a match is open and **Collapse all** is unavailable; clearing
 the filter brings back the remembered state.
 
-The page has these tabs: **Inbox**, **Sessions**, and **Knowledge**. **Inbox** shows
+The page has these tabs: **Inbox**, **Tasks**, **Sessions**, **Scheduled**, and **Knowledge**. **Inbox** shows
 `GET /v1/inbox` (see [Inbox](#inbox)) and is selected when the page loads
 with items in it; after that, the page never switches tabs on its own.
 The URL fragment `#inbox` opens the **Inbox** tab, `#sessions` the
-**Sessions** tab, and `#knowledge` the **Knowledge** tab (`#rules` still works), whatever the inbox holds; the Telegram alert's **Open
+**Sessions** tab, `#scheduled` the **Scheduled** tab, and `#knowledge` the **Knowledge** tab (`#rules` still works), whatever the inbox holds; the Telegram alert's **Open
 inbox** button links to `/#inbox`. Changing the fragment later switches the
 tab too. The **Inbox**
 label shows the count, and the page title becomes `(3) sessionhub`. The inbox polls
@@ -1066,6 +1076,121 @@ If it doesn't and `trust` is not set, the request fails with `<dir> is not
 trusted by Claude on <machine>; open it once or pass --trust`, and nothing
 starts. The watcher never answers Claude's trust prompt in a pane.
 
+### Schedules
+
+A schedule is a prompt that the server sends once at a set time, or on a cron
+schedule. It is stored in the server's database and run by the server, so it
+does not depend on the session that set it. The server checks for due
+schedules at start and every 15 seconds.
+
+`POST /v1/schedules` takes `prompt` (at most 3,000 characters), an optional
+`title`, and either `at` or `cron`:
+
+- `at` is an RFC 3339 time in the future.
+- `cron` has five fields: minute, hour, day of month, month, and day of week
+  (0 to 7; 0 and 7 are Sunday). A field takes `*`, numbers, ranges, lists, and
+  steps, not names. When both day fields are restricted, either one matches.
+  `tz` is an IANA zone, UTC by default. A time that a clock change skips runs
+  at the shifted time; in the hour a clock change repeats, only the first pass
+  runs.
+- `session_ids` lists up to 5 sessions, or unique prefixes, in order of
+  preference. `machine` and `dir` are where a new session starts. Empty, they
+  come from the first session.
+
+When a schedule is due, the server does the first of these that works:
+
+1. Queue the prompt as a [message](#messages-to-sessions) to the first listed
+   session that is running, else to the session an earlier run started. A
+   message that expires because the session stays busy is sent again.
+2. Wait up to 3 minutes for a listed session that went quiet without ending.
+   After a reboot, the watchers need a moment to report their sessions.
+3. [Start a new session](#starting-sessions) on `machine` in `dir`. Claude must
+   already trust the directory.
+4. Keep trying while the machine is offline.
+
+The prompt starts with a header that names the schedule, when it was due, and
+who set it. It says so when the run is more than 5 minutes late and when the
+session is a new one.
+
+- Runs missed while the server or the machine was off become one late run, not
+  one for each missed time.
+- The handover and its record share one transaction, so a server restart
+  neither loses a run nor sends it twice.
+- A start request that no watcher claimed is tried again. One that a watcher
+  claimed is not, because Claude may be running: the run fails with an alert.
+- A one-time schedule ends `done` or `failed`. A recurring one stays `active`
+  and runs again at its next time.
+- Removing a machine removes the schedules that start sessions on it.
+
+### Google Calendar
+
+A calendar event with `#claude` in its title sends its description to Claude
+when the event starts. You can connect any number of Google accounts, each
+with its own machine and directory for new sessions.
+
+Set it up once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project and enable the Google Calendar API.
+2. Under **Google Auth Platform**, set up the consent screen. Pick **External**
+   to connect accounts from different organizations.
+3. Under **Audience**, select **Publish app**. In **Testing** status, each
+   sign-in expires after 7 days. Accounts then see a warning that Google hasn't
+   verified the app; a Workspace administrator can block such apps.
+4. Under **Clients**, create a client of type **Web application** with the
+   authorized redirect URI `<public_url>/google/callback`.
+5. Under **Data access**, add the scopes `openid`, `userinfo.email`,
+   `calendar.events.owned.readonly`, and `calendar.app.created`.
+6. Put `google_client_id` and `google_client_secret` in `server.toml`, and
+   restart the server.
+7. For each account, run `sessionhub calendar add`, open the link in any
+   browser, and pick the account.
+
+What the server does:
+
+- It reads each account's primary calendar every 2 minutes, with a scope that
+  can only read events on calendars the account owns.
+- Each marked event in the next 7 days becomes a [schedule](#schedules), so
+  retries, alerts, and late runs work the same, and an event still runs while
+  Google can't be reached. Each instance of a recurring event runs on its own.
+- Moving, editing, or deleting an event before it starts changes its
+  schedule. After it ran, changes do nothing. An event added after its start
+  runs if it started at most 15 minutes ago.
+- A run starts a new session. Claude must already trust the directory.
+- `sessionhub schedule rm` cancels one event without changing the calendar.
+
+A marked event is skipped, and `sessionhub calendar ls` says why, when someone
+else created it, when its guests can edit it, when it is an all-day event, or
+when it isn't a regular event. Otherwise an invitation could instruct Claude.
+Anyone you gave write access to your calendar can still edit your events.
+
+#### The Claude calendar
+
+When you grant `calendar.app.created`, the server creates a calendar named
+Claude in the account. The scope lets it change events on that calendar only;
+your own calendars stay read-only. The calendar works in both directions, each
+time the server reads the account:
+
+- **Your events there** run like marked events, without `#claude`. The same
+  rules decide what is skipped.
+- **Schedules** that did not come from a calendar appear there, with the prompt
+  as the description. With several accounts, the first one to get a Claude
+  calendar shows them. The prompts are stored at Google.
+- Move the event of a one-time schedule to change its time. Delete it to
+  cancel the schedule.
+- A recurring schedule has one event, for its next run. Delete it to skip that
+  run. Moving it has no effect.
+- Changes to the title or description of these events are not read.
+
+Only an answer from Google that the event is gone cancels a run; a failed read
+never does. If you delete the whole calendar, the schedules stay, and
+`sessionhub calendar add` makes a new calendar. After `sessionhub calendar rm`,
+delete the calendar in Google yourself.
+
+Refresh tokens are sealed in the database with a key derived from
+`google_client_secret`. After you change that secret, connect each account
+again.
+
 ### Attach
 
 An attach mirrors one session's terminal to a guest (`sessionhub attach`)
@@ -1170,13 +1295,21 @@ session that has not ended is in at most one group, the first that matches:
 |---|---|---|
 | `move_failed` | The session's latest move failed, and no prompt is later than the failure. | The move's `updated_at`. |
 | `blocked` | `agent_state` is `blocked`. | When the session became blocked (`blocked_at`), else `state_ts`, else `started_at`. |
-| `waiting` | The latest report has `waiting_on` items, and no prompt is later than the report. | The report's `ts`. |
+| `waiting` | The latest report has a `waiting_on` item for you, and you haven't sent a prompt since. | The report's `ts`. |
 | `finished` | `agent_state` is `idle` or `done`, `turn_ended_at` is set, no prompt is later than it, and it is at most 12 hours old. | `turn_ended_at`. |
+| `waiting_others` | The latest report has `waiting_on` items, none of them for you, and no prompt of any kind is later. Checked before `finished`, listed last. | The report's `ts`. |
 
 - The response is `{"items": [...], "counts": {"move_failed": n, "blocked": n,
-  "waiting": n, "finished": n}}`, sorted by group, then `since`, then session ID. Each item
-  has `group`, `since`, `waiting_on` (for `waiting` only), and `session`, the
+  "waiting": n, "finished": n, "waiting_others": n}}`, sorted by group, then `since`, then session ID. Each item
+  has `group`, `since`, `waiting_on` (for the two waiting groups only, your items first), and `session`, the
   same object as in `GET /v1/sessions`. The counts leave out hidden items.
+- A `waiting_on` item is for you when it has one of the `owner_names`, `user`,
+  `you`, or `your` in it as a whole word. Without `owner_names`, every item is
+  for you.
+- Only your own prompt answers a question. These don't count as yours:
+  background-task and subagent notices, other sessions' messages, schedules,
+  and `sessionhub send`, which sessions run too. A dashboard message does.
+- `waiting_others` never alerts, and no "needs you" total includes it.
 - Ended sessions never appear. Stale ones do, with `session.status` set to
   `stale`.
 - An item leaves on its own when its condition stops holding: the session
@@ -1323,7 +1456,7 @@ Every 15 seconds the server reads the inbox, the same list as
 `GET /v1/inbox`, and sends one message for each **Blocked** or **Waiting on
 you** item that:
 
-- is at least 30 seconds old, measured from its `since`, so a prompt you
+- is at least 3 minutes old, measured from its `since`, so a prompt you
   answer at once never alerts,
 - is not dismissed or snoozed, and
 - has a `since` later than the last alert for that session. Blocking again,
@@ -1401,6 +1534,26 @@ a session is cleaned first.
 - A rule alert is not recorded in `inbox_alerts`, and the 30-second grace
   and the 10-messages-per-tick limit do not apply.
 - When alerts are off, the server sends nothing.
+
+#### Calendar alerts
+
+When alerts are on, the server sends one message when Google no longer accepts
+an account's sign-in, and one when an account could not be read for an hour.
+`sessionhub calendar ls` shows the same error.
+
+#### The Scheduled tab
+
+**Next** lists the active schedules, the next one first, with the time in your
+browser's time zone, where the prompt goes, and what set it. **Recent runs**
+lists the last 10 finished ones, and recurring ones whose last run failed, with
+the reason. **Run now** and **Run again** start a run within 15 seconds;
+**Cancel** removes the schedule. A guest sign-in doesn't see the tab.
+
+#### Schedule alerts
+
+When alerts are on, the server sends one message when a schedule's run fails,
+and one when a run has waited 15 minutes, with the title and the reason. Each
+is one attempt with no retry; `sessionhub schedule ls` shows the same reason.
 
 #### Knowledge proposal alerts
 
@@ -1487,7 +1640,7 @@ keys on. The server uses one connection, and every transaction starts with
 same file, such as `sessionhub machine add`, waits instead of failing with
 `SQLITE_BUSY`. The schema version is in
 `PRAGMA user_version`; the server creates the schema on first open, upgrades an
-older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`), and refuses
+older one in place (version 2 adds `sessions.state_ts`; version 3 adds `control_requests`, `machines.last_poll`, and `sessions.rc_url` and `rc_at`; version 4 adds `session_digests` and `sessions.last_prompt` and `last_prompt_at`; version 5 adds `login_codes` and `web_sessions`; version 6 adds `sessions.turn_ended_at`, `sessions.blocked_at`, and `inbox_triage`; version 7 adds `inbox_alerts`; version 8 adds `instructions`, `messages`, and `permission_requests`; version 9 adds `moves` and `machines.move_key`; version 10 adds `start_requests`; version 11 adds `start_requests.trust`; version 12 adds the mod's `sessions` columns; version 17 adds `knowledge` and `knowledge_fts` and drops `instructions`; version 20 adds `login_codes.session_id` and `web_sessions.session_id`; version 24 adds `schedules`; version 25 adds `calendar_accounts`, `calendar_links`, and `schedules.account` and `schedules.event_id`; version 26 adds `calendar_mirrors`, `calendar_accounts.claude_since` and `calendar_accounts.claude_id`), and refuses
 a database from a newer version. Times are stored as UTC RFC 3339 with a
 fixed nine-digit fraction, so they also sort as text. The database directory
 is created with mode `0700`.
@@ -1563,6 +1716,13 @@ Schema version 6 adds two columns and one table for the inbox.
 
 To roll back to the v5 binary, restore the pre-deploy backup. The v5 binary
 refuses a version 6 database.
+
+### Who sent a prompt
+
+Schema version 27 adds `sessions.last_user_prompt_at`: the time of the newest
+prompt that isn't automated (see [Inbox](#inbox)). The upgrade copies
+`last_prompt_at` into it. To roll back to the v26 binary, restore the
+pre-deploy backup. The v26 binary refuses a version 27 database.
 
 ### Inbox alerts
 

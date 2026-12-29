@@ -16,7 +16,7 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub login ls [--json]` | Signed-in browsers: name, ID, machine, session scope (`all` or a session ID prefix), created, last used, and expiry. |
 | `sessionhub login rm <name\|id>` | Sign a browser out. It matches a name first, then an ID. No confirmation. |
 | `sessionhub attach [<login-url>\|<id-prefix>]` | Mirror one session's terminal here and type into it. See below. |
-| `sessionhub inbox [--json]` | The sessions that need you, across machines, under the headings **Move failed**, **Blocked**, **Waiting on you**, and **Finished**, oldest first in each. One line per item: ID prefix, title, machine, how long ago it arrived, `stale` for a stale session, and what it waits on (for a blocked session with a permission request, `asks to use <tool>: <command or file>`) or its recap, cut to the terminal width. `--json` prints the server response. See below. |
+| `sessionhub inbox [--json]` | The sessions that need you, across machines, under the headings **Move failed**, **Blocked**, **Waiting on you**, **Finished**, and **Waiting on others**, oldest first in each. One line per item: ID prefix, title, machine, how long ago it arrived, `stale` for a stale session, and what it waits on (for a blocked session with a permission request, `asks to use <tool>: <command or file>`) or its recap, cut to the terminal width. `--json` prints the server response. See below. |
 | `sessionhub inbox --watch` | The same list, full screen, refreshed every 5 seconds, with a cursor you move with the keyboard. See below. |
 | `sessionhub inbox dismiss [--since <time>] <id\|prefix>` | Hide an inbox item until something new happens in that session. |
 | `sessionhub inbox snooze <id\|prefix> <1h\|4h\|tomorrow\|duration>` | Hide an inbox item for a while. `tomorrow` means 9:00 local time the next day. A Go duration such as `90m` also works, up to just under 7 days (167h59m). |
@@ -42,6 +42,8 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub move --status <move-id>` | Print where a move is. |
 | `sessionhub move-key` | Print this machine's move key fingerprint (16 hex characters), creating the key if there is none. |
 | `sessionhub start <machine> [--dir D] [--trust] [--rex[=SESSION]] [-m "<prompt>"]` | Start a new Claude session on `<machine>`, with Remote Control on, in a new herdr workspace or Rex session, and print its link. See below. |
+| `sessionhub calendar [ls]\|add\|rm` | Connect Google accounts, whose `#claude` events send prompts. See below. |
+| `sessionhub schedule add\|ls\|show\|run\|rm` | Send a prompt at a set time or on a cron schedule, also after this session ends. See below. |
 | `sessionhub resume [--force] [--remote-control] <id-prefix>` | Get back into a session. See below. `--force` starts a session the server reports `live` or `blocked` even though no pane runs it to focus. `--remote-control` starts Claude with Remote Control on. Flags go before the prefix. |
 | `sessionhub resume --pick [--force] [--remote-control]` | Numbered list of this machine's sessions (live first, then newest; at most 30). Type a number, then the same logic as `sessionhub resume`. Empty input cancels. |
 | `sessionhub remote-control <id-prefix>` | Turn on Claude Code Remote Control for a session. See below. `-h` or `--help` prints the usage. |
@@ -309,10 +311,12 @@ dashboard's **Inbox** tab:
 - **Move failed**: the session's latest move failed, with the move's error.
   The session stays on its machine.
 - **Blocked**: Claude waits on a prompt in its pane.
-- **Waiting on you**: the latest report lists `waiting_on` items, and you
-  haven't sent a prompt since.
+- **Waiting on you**: the latest report lists a `waiting_on` item for you, and
+  you haven't sent a prompt since. An automated prompt doesn't clear it.
 - **Finished**: Claude finished a turn less than 12 hours ago, and you haven't
   sent a prompt since.
+- **Waiting on others**: the latest report waits only on other people or
+  things (see `owner_names` in [server.md](server.md#inbox)).
 
 A session appears once, in the first group that matches. Ended sessions
 leave the inbox; stale ones stay, marked `stale`. The line width is the
@@ -569,7 +573,7 @@ the output below.
 | `usage --session ID` | `{"context": {"tokens", "window", "percent"}, "cost": {"usd"}}` | Reports the context window fill (`percent`, else `tokens` over `window`) and the cost. It skips the call unless the fill moved by at least 1 point or the cost by at least $0.01 since the last report it sent for that session, which it keeps in `<state dir>/mod-usage/<session>.json`. Never queued. |
 | `poll --session ID` | none | Waits up to 25 seconds for the session's next message, 30 seconds in all. Prints `{"id": "...", "text": "..."}` on one line, or nothing when none came. A transport or server error exits non-zero, so the mod backs off. |
 | `result --message ID --state delivered\|busy\|refused [--detail TEXT]` | none | Reports what happened to a message `poll` printed. |
-| `inbox-count` | none | Prints `{"move_failed": n, "blocked": n, "waiting": n, "finished": n}`. |
+| `inbox-count` | none | Prints `{"move_failed": n, "blocked": n, "waiting": n, "finished": n, "waiting_others": n}`. |
 
 The state directory is `~/.local/state/sessionhub`, or `$SESSIONHUB_STATE_DIR`. State
 files of sessions that have not reported for 7 days are removed.
@@ -699,6 +703,58 @@ started on tower: https://claude.ai/code/session_01... (started in a new herdr w
   and 130 when you press Ctrl+C, which stops following but not the start.
 - A machine whose watcher is offline, an unknown machine, or a machine with
   `remote_start = false` refuses with the reason.
+
+## `sessionhub schedule`
+
+```
+sessionhub schedule [ls] [--all]
+sessionhub schedule add "<when>" -m "<prompt>" [--title T] [--tz ZONE]
+    [--session ID[,ID...] | --new] [--machine M] [--dir D]
+sessionhub schedule show|run|rm <id>
+```
+
+The server keeps and runs schedules, so one outlives the session that set it.
+[Schedules](server.md#schedules) describes what happens when one is due.
+
+```sh
+sessionhub schedule add "2026-12-23 08:23" -m "Check the resize"
+sessionhub schedule add "0 9 * * 1-5" --tz Europe/Athens -m "Summarize failed pipelines"
+```
+
+- `<when>` is a time or a five-field cron expression, in quotes. Both are in
+  UTC unless you pass `--tz`.
+- Inside a Claude session, the prompt goes back to that session, or to a new
+  one in the same directory if it is gone. `--session` picks other sessions,
+  and `--new` always starts a new one.
+- In a plain shell, the prompt starts a new session on this machine in the
+  current directory. `--machine` with `--dir` picks another place.
+- `ls` leaves out one-time schedules that ran; `--all` shows them.
+- `run` starts a run within 15 seconds, also for a one-time schedule that
+  failed. A one-time schedule that you run early does not run again at its set
+  time.
+- `show`, `run`, and `rm` take a unique prefix of the ID.
+
+## `sessionhub calendar`
+
+```
+sessionhub calendar [ls]
+sessionhub calendar add [--machine M] [--dir D]
+sessionhub calendar rm <email>
+```
+
+- `add` prints a Google link. Open it in any browser and pick the account.
+  Events with `#claude` in the title then start sessions on the machine and in
+  the directory you were in, or in `--machine` and `--dir`. Run it once for
+  each account; run it again for an account to change these.
+- If you allow it on Google's page, the account gets a calendar named Claude.
+  Schedules appear there, and events you add there run without `#claude`. See
+  [The Claude calendar](server.md#the-claude-calendar).
+- `ls` shows each account, how many events wait, the last error, and marked
+  events that won't run.
+- `rm` disconnects an account.
+
+The server needs a Google client first: see
+[Google Calendar](server.md#google-calendar).
 
 ## `sessionhub digest`
 

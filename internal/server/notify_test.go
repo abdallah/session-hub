@@ -143,18 +143,18 @@ func TestNotifierGraceAndMessage(t *testing.T) {
 	e := newAlertEnv(t)
 	e.set("s1", "blocked")
 	since := e.clock.Now()
-	e.clock.Advance(29 * time.Second)
+	e.clock.Advance(alertGrace - time.Second)
 	if n := e.tick(); n != 0 || len(e.tg.sent()) != 0 {
-		t.Fatalf("29 s after blocking: sent %d, requests %d, want none", n, len(e.tg.sent()))
+		t.Fatalf("just before the grace ends, after blocking: sent %d, requests %d, want none", n, len(e.tg.sent()))
 	}
 	if len(e.alerted()) != 0 {
 		t.Fatal("alert recorded before any send")
 	}
 	e.clock.Advance(time.Second)
 	if n := e.tick(); n != 1 {
-		t.Fatalf("30 s after blocking: sent %d, want 1", n)
+		t.Fatalf("once the grace ends, after blocking: sent %d, want 1", n)
 	}
-	want := sendMessageIn{ChatID: "42", Text: "⏸ Blocked: fix login\ntower · blocked 30s ago",
+	want := sendMessageIn{ChatID: "42", Text: "⏸ Blocked: fix login\ntower · blocked 3m ago",
 		ReplyMarkup: &replyMarkup{InlineKeyboard: [][]inlineButton{{{Text: "Open inbox", URL: "https://sessionhub.example.test/#inbox"}}}}}
 	if got := e.tg.sent(); !reflect.DeepEqual(got[0], want) {
 		t.Errorf("message %+v\nwant    %+v", got[0], want)
@@ -176,7 +176,7 @@ func TestNotifierGraceAndMessage(t *testing.T) {
 func TestNotifierAlertsOncePerBlock(t *testing.T) {
 	e := newAlertEnv(t)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 1 {
 		t.Fatalf("first tick sent %d, want 1", n)
 	}
@@ -193,7 +193,7 @@ func TestNotifierAlertsOncePerBlock(t *testing.T) {
 	if n := e.tick(); n != 0 {
 		t.Fatalf("new block inside the grace sent %d", n)
 	}
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 1 {
 		t.Fatalf("new block after the grace sent %d, want 1", n)
 	}
@@ -211,7 +211,7 @@ func TestNotifierSkipsTriagedAndFinished(t *testing.T) {
 	e.set("snz", "blocked")
 	e.set("fin", "working")
 	e.set("fin", "idle")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	in, err := e.st.Inbox(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -268,15 +268,15 @@ func TestNotifierAlertsWaiting(t *testing.T) {
 	e.set("s1", "working")
 	e.report("s1", "approve the plan", "pick a name")
 	since := e.clock.Now()
-	e.clock.Advance(29 * time.Second)
+	e.clock.Advance(alertGrace - time.Second)
 	if n := e.tick(); n != 0 {
-		t.Fatalf("29 s after the report: sent %d, want 0", n)
+		t.Fatalf("just before the grace ends, after the report: sent %d, want 0", n)
 	}
 	e.clock.Advance(time.Second)
 	if n := e.tick(); n != 1 {
-		t.Fatalf("30 s after the report: sent %d, want 1", n)
+		t.Fatalf("once the grace ends, after the report: sent %d, want 1", n)
 	}
-	want := "💬 Waiting on you: fix login\ntower · waiting 30s ago\napprove the plan; pick a name"
+	want := "💬 Waiting on you: fix login\ntower · waiting 3m ago\napprove the plan; pick a name"
 	if got := e.tg.sent(); got[0].Text != want {
 		t.Errorf("message %q\nwant    %q", got[0].Text, want)
 	}
@@ -288,7 +288,7 @@ func TestNotifierAlertsWaiting(t *testing.T) {
 		t.Fatalf("same report, next tick: sent %d, want 0", n)
 	}
 	e.report("s1", "choose a color")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 1 {
 		t.Fatalf("new report: sent %d, want 1", n)
 	}
@@ -338,7 +338,7 @@ func TestNotifierRetriesFailedSend(t *testing.T) {
 	e := newAlertEnv(t)
 	e.tg.reply(http.StatusInternalServerError, `{"ok":false,"error_code":500,"description":"Internal Server Error"}`)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 0 || len(e.alerted()) != 0 {
 		t.Fatalf("failed send: sent %d, alerts %v", n, e.alerted())
 	}
@@ -348,7 +348,7 @@ func TestNotifierRetriesFailedSend(t *testing.T) {
 	}
 	e.tg.reply(http.StatusOK, `{"ok":false,"description":"Bad Request: chat not found"}`)
 	e.set("s2", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 0 || !e.alerted()["s2"].IsZero() {
 		t.Fatalf("ok false: sent %d, alerts %v", n, e.alerted())
 	}
@@ -370,7 +370,7 @@ func TestNotifierContinuesAfterRefusal(t *testing.T) {
 	e.set("s1", "blocked")
 	e.clock.Advance(time.Second)
 	e.set("s2", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 1 || len(e.tg.sent()) != 2 {
 		t.Fatalf("tick with a refusal: sent %d, requests %d, want 1 and 2", n, len(e.tg.sent()))
 	}
@@ -394,7 +394,7 @@ func TestNotifierCapsRefusedAttempts(t *testing.T) {
 		e.tg.reply(http.StatusForbidden, `{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked"}`)
 		e.set(fmt.Sprintf("s%02d", i), "blocked")
 	}
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 0 || len(e.tg.sent()) != maxAlertsPerTick {
 		t.Fatalf("tick: sent %d, requests %d, want 0 and %d", n, len(e.tg.sent()), maxAlertsPerTick)
 	}
@@ -432,7 +432,7 @@ func TestNotifierHonoursRetryAfter(t *testing.T) {
 	e := newAlertEnv(t)
 	e.tg.reply(http.StatusTooManyRequests, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 40","parameters":{"retry_after":40}}`)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	if n := e.tick(); n != 0 {
 		t.Fatalf("429: sent %d", n)
 	}
@@ -448,9 +448,9 @@ func TestNotifierHonoursRetryAfter(t *testing.T) {
 	}
 	e.tg.reply(http.StatusTooManyRequests, `{"ok":false,"error_code":429}`)
 	e.set("s2", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	e.tick()
-	e.clock.Advance(29 * time.Second)
+	e.clock.Advance(defaultRetryAfter - time.Second)
 	if n := e.tick(); n != 0 || len(e.tg.sent()) != 3 {
 		t.Fatalf("429 without retry_after, 29 s later: sent %d, requests %d", n, len(e.tg.sent()))
 	}
@@ -465,7 +465,7 @@ func TestNotifierLimitsSendsPerTick(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		e.set(fmt.Sprintf("s%02d", i), "blocked")
 	}
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	for i, want := range []int{10, 2, 0} {
 		if n := e.tick(); n != want {
 			t.Errorf("tick %d sent %d, want %d", i, n, want)
@@ -482,7 +482,7 @@ func TestNotifierLimitsSendsPerTick(t *testing.T) {
 func TestNotifierNeverLogsToken(t *testing.T) {
 	e := newAlertEnv(t)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	dead := httptest.NewServer(http.NotFoundHandler())
 	dead.Close()
 	e.n.apiBase = dead.URL
@@ -573,7 +573,7 @@ func TestAlertMessage(t *testing.T) {
 func TestNotifierRedactsBeforeTruncating(t *testing.T) {
 	e := newAlertEnv(t)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	e.tg.reply(http.StatusInternalServerError, `{"ok":false,"description":"`+strings.Repeat("x", 190)+testToken+`"}`)
 	e.tick()
 	if out := e.logs.String(); strings.Contains(out, "TEST-") || strings.Contains(out, "123456") {
@@ -585,7 +585,7 @@ func TestNotifierRedactsBeforeTruncating(t *testing.T) {
 func TestNotifierSilentOnShutdown(t *testing.T) {
 	e := newAlertEnv(t)
 	e.set("s1", "blocked")
-	e.clock.Advance(30 * time.Second)
+	e.clock.Advance(alertGrace)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.n.tick(ctx)

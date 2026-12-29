@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -74,6 +75,7 @@ type Store struct {
 	db         *sql.DB
 	now        func() time.Time
 	staleAfter time.Duration
+	ownerRE    *regexp.Regexp // see SetOwnerNames
 	// linkSnapshot puts a snapshot's file in place as a move's bundle; see
 	// SetSnapshotLinker.
 	linkSnapshot func(moveID, sealID string) error
@@ -118,7 +120,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 24
+const schemaVersion = 28
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,11 +491,88 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
-// schemaV24 records where a move or a start puts the session on its machine
+// schemaV28 records where a move or a start puts the session on its machine
 // (api.ParsePlace); empty is the machine's own choice.
-const schemaV24 = `
+const schemaV28 = `
 ALTER TABLE moves ADD COLUMN place TEXT NOT NULL DEFAULT '';
 ALTER TABLE start_requests ADD COLUMN place TEXT NOT NULL DEFAULT '';
+`
+
+// schemaV27 adds when the user last wrote to a session, apart from automated
+// prompts. Old prompts all count as the user's, so no answered question
+// comes back.
+const schemaV27 = `
+ALTER TABLE sessions ADD COLUMN last_user_prompt_at TEXT;
+UPDATE sessions SET last_user_prompt_at = last_prompt_at;
+`
+
+// schemaV26 adds each account's own "Claude" calendar and the events there
+// that show schedules. schedule_id has no foreign key: the row outlives a
+// removed schedule until its event is deleted too.
+const schemaV26 = `
+ALTER TABLE calendar_accounts ADD COLUMN claude_since TEXT;                    -- when write access was granted, or NULL
+ALTER TABLE calendar_accounts ADD COLUMN claude_id TEXT NOT NULL DEFAULT '';   -- Google's calendar ID, once created
+CREATE TABLE calendar_mirrors (
+	schedule_id TEXT PRIMARY KEY,
+	email       TEXT NOT NULL REFERENCES calendar_accounts(email) ON DELETE CASCADE,
+	event_id    TEXT NOT NULL,
+	start_at    TEXT NOT NULL DEFAULT ''   -- the next_run last written to the event; empty before that
+);
+`
+
+// schemaV25 adds Google accounts and ties a schedule to the calendar event it
+// came from. refresh_token is sealed with a key derived from the OAuth client
+// secret, so a copy of the database alone cannot read a calendar.
+const schemaV25 = `
+CREATE TABLE calendar_accounts (
+	email         TEXT PRIMARY KEY,
+	refresh_token TEXT NOT NULL,           -- sealed, base64
+	machine_id    INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE, -- where sessions start
+	dir           TEXT NOT NULL,
+	created_at    TEXT NOT NULL,
+	synced_at     TEXT,
+	error         TEXT NOT NULL DEFAULT '',
+	alerted       INTEGER NOT NULL DEFAULT 0,
+	skipped       TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE calendar_links (
+	state_hash TEXT PRIMARY KEY,           -- SHA-256 hex of the OAuth state
+	machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	dir        TEXT NOT NULL,
+	expires_at TEXT NOT NULL
+);
+ALTER TABLE schedules ADD COLUMN account TEXT NOT NULL DEFAULT '';  -- calendar_accounts.email, or empty
+ALTER TABLE schedules ADD COLUMN event_id TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX schedules_event ON schedules(account, event_id) WHERE account != '';
+`
+
+// schemaV24 adds schedules: prompts the server sends at a set time or on a
+// cron schedule. session_ids has no foreign key: a schedule outlives its
+// sessions. run_due to alerted describe the run in progress.
+const schemaV24 = `
+CREATE TABLE schedules (
+	id          TEXT PRIMARY KEY,         -- sch_ + 16 random bytes, base64url
+	title       TEXT NOT NULL,
+	prompt      TEXT NOT NULL,
+	cron        TEXT NOT NULL DEFAULT '', -- empty for a one-time schedule
+	tz          TEXT NOT NULL,            -- IANA name
+	session_ids TEXT NOT NULL DEFAULT '', -- comma-separated, tried in order
+	machine_id  INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE, -- where a new session starts
+	dir         TEXT NOT NULL,
+	state       TEXT NOT NULL,            -- active|done|failed
+	next_run    TEXT,
+	run_due     TEXT,                     -- NULL when no run is in progress
+	run_started TEXT,
+	attempt_id  TEXT NOT NULL DEFAULT '', -- the msg_ or st_ request that carries the run
+	alerted     INTEGER NOT NULL DEFAULT 0,
+	detail      TEXT NOT NULL DEFAULT '',
+	last_run_at TEXT,
+	last_ok     INTEGER NOT NULL DEFAULT 0,
+	last_url    TEXT NOT NULL DEFAULT '', -- Remote Control link of the last session a run started
+	created_by  TEXT NOT NULL,            -- dashboard | cli on <machine> | session <id8>
+	created_at  TEXT NOT NULL
+);
+CREATE INDEX schedules_due ON schedules(state, next_run);
 `
 
 // schemaV23 records how to reach a machine (api.MachineNet as JSON), as its
@@ -689,6 +768,26 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 24 {
 		if _, err := tx.ExecContext(ctx, schemaV24); err != nil {
 			return fmt.Errorf("migrate schema to v24: %w", err)
+		}
+	}
+	if v < 25 {
+		if _, err := tx.ExecContext(ctx, schemaV25); err != nil {
+			return fmt.Errorf("migrate schema to v25: %w", err)
+		}
+	}
+	if v < 26 {
+		if _, err := tx.ExecContext(ctx, schemaV26); err != nil {
+			return fmt.Errorf("migrate schema to v26: %w", err)
+		}
+	}
+	if v < 27 {
+		if _, err := tx.ExecContext(ctx, schemaV27); err != nil {
+			return fmt.Errorf("migrate schema to v27: %w", err)
+		}
+	}
+	if v < 28 {
+		if _, err := tx.ExecContext(ctx, schemaV28); err != nil {
+			return fmt.Errorf("migrate schema to v28: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

@@ -31,6 +31,8 @@ func (s *Server) getInbox(w http.ResponseWriter, r *http.Request, p principal) {
 				in.Counts.Waiting++
 			case api.InboxFinished:
 				in.Counts.Finished++
+			case api.InboxWaitingOthers:
+				in.Counts.WaitingOthers++
 			}
 		}
 	}

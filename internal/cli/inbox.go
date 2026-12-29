@@ -29,10 +29,11 @@ const inboxUsage = `usage:
 
 // inboxHeadings are the group headings. Items arrive in group order.
 var inboxHeadings = map[string]string{
-	api.InboxMoveFailed: "Move failed",
-	api.InboxBlocked:    "Blocked",
-	api.InboxWaiting:    "Waiting on you",
-	api.InboxFinished:   "Finished",
+	api.InboxMoveFailed:    "Move failed",
+	api.InboxBlocked:       "Blocked",
+	api.InboxWaiting:       "Waiting on you",
+	api.InboxFinished:      "Finished",
+	api.InboxWaitingOthers: "Waiting on others",
 }
 
 // RunInbox implements `sessionhub inbox`, `sessionhub inbox dismiss`, and

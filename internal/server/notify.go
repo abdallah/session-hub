@@ -21,7 +21,7 @@ import (
 // Telegram alert timing and limits. See docs/server.md, "Telegram alerts".
 const (
 	alertEvery       = 15 * time.Second // notifier tick
-	alertGrace       = 30 * time.Second // an item younger than this never alerts
+	alertGrace       = 3 * time.Minute  // an item younger than this never alerts
 	maxAlertsPerTick = 10
 	alertLogEvery    = time.Minute // at most one failure line per minute
 	alertTitleRunes  = 120
@@ -64,6 +64,7 @@ type notifier struct {
 	ticked    bool                 // the first tick has read the inbox
 	rules     chan api.Instruction // rules added, waiting for a rule-added alert
 	proposals chan api.Knowledge   // knowledge proposed, waiting for an alert
+	notices   chan string          // texts about schedules and calendars, waiting to be sent
 }
 
 // rejectedError is a Bot API answer other than success or HTTP 429: the
@@ -87,6 +88,7 @@ func newNotifier(st alertStore, cfg Config, logger *log.Logger) *notifier {
 		log:       logger,
 		rules:     make(chan api.Instruction, ruleQueueSize),
 		proposals: make(chan api.Knowledge, ruleQueueSize),
+		notices:   make(chan string, ruleQueueSize),
 	}
 }
 
@@ -96,14 +98,14 @@ func newNotifier(st alertStore, cfg Config, logger *log.Logger) *notifier {
 //
 // onRule hands a stored rule to the notifier without blocking. It does
 // nothing when alerts are off.
-func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Logger) (stop func(), onRule func(api.Instruction), onKnowledge func(api.Knowledge)) {
+func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Logger) (stop func(), onRule func(api.Instruction), onKnowledge func(api.Knowledge), onNotice func(string)) {
 	if cfg.TelegramProblem != "" {
 		logger.Printf("telegram alerts are off: %s", cfg.TelegramProblem)
-		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}
+		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}, func(string) {}
 	}
 	if !cfg.AlertsEnabled() {
 		logger.Printf("telegram alerts are off: set telegram_bot_token and telegram_chat_id in server.toml to turn them on")
-		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}
+		return func() {}, func(api.Instruction) {}, func(api.Knowledge) {}, func(string) {}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	n := newNotifier(st, cfg, logger)
@@ -118,7 +120,7 @@ func startAlerts(ctx context.Context, st alertStore, cfg Config, logger *log.Log
 	return func() {
 		cancel()
 		<-done
-	}, n.enqueueRule, n.enqueueKnowledge
+	}, n.enqueueRule, n.enqueueKnowledge, n.enqueueNotice
 }
 
 // run ticks at once, then on every tick, until ctx ends.
@@ -134,6 +136,8 @@ func (n *notifier) run(ctx context.Context, ticks <-chan time.Time) {
 			n.sendRule(ctx, r)
 		case k := <-n.proposals:
 			n.sendKnowledge(ctx, k)
+		case text := <-n.notices:
+			n.sendNotice(ctx, text)
 		}
 	}
 }
@@ -466,4 +470,47 @@ func knowledgeMessage(k api.Knowledge, publicURL string) (string, []inlineButton
 		"proposed by " + termtext.Clean(k.CreatedBy, 0) + " · entry " + strconv.FormatInt(k.ID, 10),
 	}
 	return strings.Join(lines, "\n"), []inlineButton{{Text: "Open knowledge", URL: publicURL + "/#knowledge"}}
+}
+
+// enqueueNotice hands a ready text to the notifier, about a schedule or a
+// calendar. It never blocks: when the queue is full it drops the alert and
+// logs one line.
+func (n *notifier) enqueueNotice(text string) {
+	select {
+	case n.notices <- text:
+	default:
+		n.logf(context.Background(), n.st.Now(), "telegram alerts: too many alerts waiting, dropped one about a schedule or a calendar")
+	}
+}
+
+// sendNotice sends one notice: one attempt, no retry. `sessionhub schedule
+// ls` and `sessionhub calendar ls` show the same detail.
+func (n *notifier) sendNotice(ctx context.Context, text string) {
+	now := n.st.Now()
+	if now.Before(n.notBefore) {
+		n.logf(ctx, now, "telegram alerts: waiting out HTTP 429, dropped an alert about a schedule or a calendar")
+		return
+	}
+	retry, err := n.send(ctx, text, nil)
+	if err == nil {
+		return
+	}
+	if retry > 0 {
+		n.notBefore = now.Add(retry)
+	}
+	n.logf(ctx, now, "telegram alerts: send failed for an alert about a schedule or a calendar: %v", err)
+}
+
+// scheduleMessage is the text for a schedule that failed, or whose run is
+// still waiting. A session can write the title, so it is cleaned.
+func scheduleMessage(x api.Schedule) string {
+	head, tail := "⏰ Schedule failed: ", "Run it again: sessionhub schedule run "
+	if x.RunDue != nil {
+		head, tail = "⏰ Schedule still waiting: ", "It keeps trying. To stop it: sessionhub schedule rm "
+	}
+	return strings.Join([]string{
+		head + termtext.Clean(x.Title, alertTitleRunes),
+		termtext.Clean(x.Detail, alertDetailRunes),
+		tail + x.ID[:min(12, len(x.ID))],
+	}, "\n")
 }

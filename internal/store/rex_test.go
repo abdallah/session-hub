@@ -10,7 +10,10 @@ import (
 // rollbackV21 removes what schema v21 and later added.
 func rollbackV21(t *testing.T, s *Store) {
 	t.Helper()
-	for _, q := range []string{"ALTER TABLE moves DROP COLUMN place", "ALTER TABLE start_requests DROP COLUMN place", // v24
+	for _, q := range []string{"ALTER TABLE moves DROP COLUMN place", "ALTER TABLE start_requests DROP COLUMN place", // v28
+		"ALTER TABLE sessions DROP COLUMN last_user_prompt_at",                                     // v27
+		"DROP TABLE calendar_mirrors", "DROP TABLE calendar_accounts", "DROP TABLE calendar_links", // v25
+		"DROP TABLE schedules",                      // v24
 		"ALTER TABLE machines DROP COLUMN net",      // v23
 		"ALTER TABLE machines DROP COLUMN backends", // v22
 		"ALTER TABLE sessions DROP COLUMN rex_session", "ALTER TABLE sessions DROP COLUMN rex_block"} {

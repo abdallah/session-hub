@@ -57,6 +57,9 @@ stale_after = "90s"
 		{"telegram from the file", "telegram_bot_token = \" 123456:TEST-PLACEHOLDER-TOKEN \"\ntelegram_chat_id = \"-1001\"\n", nil,
 			Config{Listen: []string{"127.0.0.1:8787"}, PublicURL: "http://127.0.0.1:8787", StaleAfter: 5 * time.Minute,
 				TelegramBotToken: "123456:TEST-PLACEHOLDER-TOKEN", TelegramChatID: "-1001"}},
+		{"owner names", "owner_names = [\" Sam \", \"\"]\n", nil,
+			Config{Listen: []string{"127.0.0.1:8787"}, PublicURL: "http://127.0.0.1:8787", StaleAfter: 5 * time.Minute,
+				OwnerNames: []string{"Sam"}}},
 		{"telegram chat id as an integer", "telegram_chat_id = -1001\n", nil,
 			Config{Listen: []string{"127.0.0.1:8787"}, PublicURL: "http://127.0.0.1:8787", StaleAfter: 5 * time.Minute,
 				TelegramChatID: "-1001"}},
@@ -194,5 +197,29 @@ func TestLoadConfigTaskURLs(t *testing.T) {
 	cfg, err := LoadConfig()
 	if err != nil || cfg.TaskTicketURL != "https://yt/issue/{ref}" || cfg.TaskMRURL != "https://gl/mr/{n}" {
 		t.Errorf("%+v %v", cfg, err)
+	}
+}
+
+func TestGoogleConfig(t *testing.T) {
+	for toml, ok := range map[string]bool{
+		"google_client_id = \"cid\"\ngoogle_client_secret = \"shh\"\n": true,
+		"google_client_id = \"cid\"\n":                                 false,
+		"google_client_secret = \"shh\"\n":                             false,
+	} {
+		path := filepath.Join(t.TempDir(), "server.toml")
+		if err := os.WriteFile(path, []byte(toml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SESSIONHUB_SERVER_CONFIG", path)
+		cfg, err := LoadConfig()
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", toml, err)
+		}
+		if ok && (cfg.GoogleClientID != "cid" || string(cfg.GoogleClientSecret) != "shh") {
+			t.Errorf("%q: %+v", toml, cfg)
+		}
+		if s := fmt.Sprintf("%+v %v", cfg, err); strings.Contains(s, "shh") {
+			t.Errorf("the secret is printed: %s", s)
+		}
 	}
 }

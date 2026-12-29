@@ -34,7 +34,7 @@
   Triage is shared across browsers and machines. When herdr marks a finished
   pane seen, its **Finished** item leaves on its own.
 - A blocked session plays herdr's request sound with a notification on its
-  machine and, after 30 seconds, sends you a Telegram message if you set
+  machine and, after 3 minutes, sends you a Telegram message if you set
   that up (see [Turn on Telegram alerts](self-hosting.md#turn-on-telegram-alerts)).
 - In herdr, the plugin's **sessionhub: inbox** action, or `sessionhub plugin open-inbox`,
   opens the inbox in a pane. **j** and **k** move, **Enter** jumps to the
@@ -75,6 +75,9 @@
   whichever answer comes first wins. sessionhub never adds an "always allow" rule.
   To keep a machine out of this, add `remote_permissions = false` to
   `~/.config/sessionhub/config.toml`.
+- `sessionhub schedule add "<time or cron>" -m "<prompt>"` sends a prompt
+  later or on a schedule, to this session or to a new one if it is gone. See
+  [`docs/cli.md`](cli.md#sessionhub-schedule).
 - **New session** on the dashboard's Sessions tab, or
   `sessionhub start <machine> --dir <dir> [--trust] [-m "<first prompt>"]`,
   starts a new Claude session on any machine whose watcher runs, with Remote

@@ -273,8 +273,14 @@ func TestBlockedAt(t *testing.T) {
 
 func (e *controlEnv) sendPrompt(id string) {
 	e.t.Helper()
+	e.sendPromptText(id, "next step")
+}
+
+func (e *controlEnv) sendPromptText(id, text string) {
+	e.t.Helper()
+	payload, _ := json.Marshal(map[string]string{"prompt": strings.Join(strings.Fields(text), " ")})
 	if err := e.s.AddEvent(context.Background(), e.tower.ID, id, api.EventIn{Kind: api.KindPrompt,
-		Source: api.SourceHooks, TS: e.clock.Now(), Payload: json.RawMessage(`{"prompt":"next step"}`)}); err != nil {
+		Source: api.SourceHooks, TS: e.clock.Now(), Payload: payload}); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -672,5 +678,83 @@ func TestInboxFinishedExpiry(t *testing.T) {
 	}
 	if e.inboxFor("blk") == nil {
 		t.Error("Blocked item expired")
+	}
+}
+
+// TestInboxOnlyTheUserAnswersAQuestion: an automated prompt leaves a question
+// for the owner in place, and the user's prompt or a newer report clears it.
+func TestInboxOnlyTheUserAnswersAQuestion(t *testing.T) {
+	e := newControlEnv(t)
+	e.session(e.tower, "q", "")
+	e.s.SetOwnerNames([]string{"Sam"})
+	group := func() string {
+		if it := e.inboxFor("q"); it != nil {
+			return it.Group
+		}
+		return ""
+	}
+	check := func(when, want string) {
+		t.Helper()
+		if got := group(); got != want {
+			t.Errorf("%s: group %q, want %q", when, got, want)
+		}
+	}
+	step := func(f func()) { e.clock.Advance(time.Minute); f() }
+	finishTurn := func() { e.setState("q", "working"); e.setState("q", "idle") }
+
+	e.setState("q", "working")
+	e.sendReport("q", "Ana: review", "Sam: merge it?")
+	if it := e.inboxFor("q"); it == nil || it.Group != api.InboxWaiting || it.WaitingOn[0] != "Sam: merge it?" {
+		t.Fatalf("question for the owner: %+v", it)
+	}
+	for _, p := range []string{"<task-notification> done", "<agent-message from=\"a\"> report", "<system-reminder> linked", "[sessionhub schedule sch_a \"x\", due now]",
+		api.MessagePrompt("session 81160f7e", "hi"), api.MessagePrompt("cli on tower", "hi")} {
+		step(func() { e.sendPromptText("q", p) })
+		check(p, api.InboxWaiting)
+	}
+	step(func() { e.sendPromptText("q", api.MessagePrompt("dashboard", "merge it")) })
+	check("the owner's dashboard reply", "")
+
+	// Dismissed, the question stays away, but a later automated turn shows as Finished.
+	step(func() { e.sendReport("q", "user: pick a name") })
+	if err := e.s.Triage(context.Background(), "q", e.clock.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	check("dismissed", "")
+	step(func() { e.sendPromptText("q", "<task-notification> done") })
+	step(finishTurn)
+	check("finished after a dismissed question", api.InboxFinished)
+
+	// Somebody else's item is in its own group, and any prompt clears it.
+	step(func() { e.sendReport("q", "Ana: review", "next release") })
+	check("others only", api.InboxWaitingOthers)
+	if c := e.readInbox().Counts; c != (api.InboxCounts{WaitingOthers: 1}) {
+		t.Errorf("counts %+v", c)
+	}
+	step(func() { e.sendPromptText("q", "<task-notification> done") })
+	check("others, after an automated prompt", "")
+
+	// A name inside another word is not the owner's; no names means all are.
+	step(func() { e.sendReport("q", "Samuel: review") })
+	check("a longer name", api.InboxWaitingOthers)
+	e.s.SetOwnerNames(nil)
+	check("no owner names", api.InboxWaiting)
+}
+
+// TestMigrateV26ToV27 counts every old prompt as the user's, so answered
+// questions stay answered.
+func TestMigrateV26ToV27(t *testing.T) {
+	e := newControlEnv(t)
+	e.session(e.tower, "q", "")
+	e.setState("q", "working")
+	e.sendPromptText("q", "<task-notification> done")
+	for _, q := range []string{"ALTER TABLE sessions DROP COLUMN last_user_prompt_at", schemaV27} {
+		if _, err := e.s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var same bool
+	if err := e.s.db.QueryRow("SELECT last_user_prompt_at = last_prompt_at FROM sessions WHERE id = 'q'").Scan(&same); err != nil || !same {
+		t.Errorf("backfill: same %v, err %v", same, err)
 	}
 }

@@ -4,6 +4,17 @@ The general upgrade steps and how to roll back are in
 [`self-hosting.md`](self-hosting.md#upgrade). This page lists the releases
 that need more than that. Newest first.
 
+## Upgrade to Rex in WSL
+
+This release moves the database to schema version 28, which adds `place` to
+`moves` and `start_requests`. Back up the database, deploy the server, then on
+every machine run `make install` and `sessionhub install-plugin`. An older
+watcher on Linux ignores `--rex`, so restart the target's watcher before you
+use it. To roll back, restore the database backup and the previous binaries.
+
+sessionhub no longer starts a Rex server. A machine counts as having Rex only
+while its Rex server answers.
+
 ## Upgrade to Inbox answers
 
 This release moves the database to schema version 19, which adds

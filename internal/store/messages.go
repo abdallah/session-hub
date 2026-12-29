@@ -159,6 +159,18 @@ func (s *Store) SendMessages(ctx context.Context, ids []string, text, sender, li
 		return nil, nil, err
 	}
 	defer tx.Rollback()
+	results, machines, err := sendMessagesTx(ctx, tx, uniq, text, sender, limitKey, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return results, machines, nil
+}
+
+// sendMessagesTx is SendMessages inside tx, for distinct ids and checked text.
+func sendMessagesTx(ctx context.Context, tx *sql.Tx, uniq []string, text, sender, limitKey string, now time.Time) ([]api.MessageResult, []string, error) {
 	if err := expireMessagesTx(ctx, tx, now); err != nil {
 		return nil, nil, err
 	}
@@ -199,9 +211,6 @@ func (s *Store) SendMessages(ctx context.Context, ids []string, text, sender, li
 		if !slices.Contains(machines, machine) {
 			machines = append(machines, machine)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, nil, err
 	}
 	return results, machines, nil
 }

@@ -13,7 +13,10 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/gcal"
 	"github.com/abdallah/session-hub/internal/store"
+
+	"github.com/klauspost/compress/gzhttp"
 )
 
 // MaxBodyBytes is the largest request body the API accepts.
@@ -41,6 +44,11 @@ type Server struct {
 	// knowledgeProposed is called with each entry a machine newly proposes;
 	// it must not block. Run sets it to the Telegram notifier.
 	knowledgeProposed func(api.Knowledge)
+	// notice is called with an alert text about a schedule or a calendar; it
+	// must not block. Run sets it to the Telegram notifier.
+	notice func(string)
+	// google reads Google calendars; nil turns them off.
+	google *gcal.Client
 	// moveDir holds sealed move bundles; "" turns the bundle routes off.
 	moveDir string
 	// snapshotDir holds sealed snapshots; "" turns the snapshot route off.
@@ -226,8 +234,18 @@ type authedHandler func(w http.ResponseWriter, r *http.Request, p principal)
 
 // reader accepts a machine token or the session cookie.
 func (s *Server) reader(h authedHandler) http.Handler {
-	return s.auth(false, h)
+	return compress(s.auth(false, h))
 }
+
+// compress gzips h's response when the client accepts it. Never wrap the
+// attach stream: gzhttp delays its header flush and small writes.
+var compress = func() func(http.Handler) http.HandlerFunc {
+	wrap, err := gzhttp.NewWrapper(gzhttp.EnableZstd(false))
+	if err != nil {
+		panic(err)
+	}
+	return wrap
+}()
 
 // writer accepts only a machine token.
 func (s *Server) writer(h authedHandler) http.Handler {

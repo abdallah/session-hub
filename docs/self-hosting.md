@@ -136,7 +136,7 @@ journalctl --user -u sessionhub -n 20
 ## Turn on Telegram alerts
 
 The server can send you a Telegram message when a session has been blocked
-on a prompt, or waiting on you, for 30 seconds. It can reuse a bot you already have:
+on a prompt, or waiting on you, for 3 minutes. It can reuse a bot you already have:
 sessionhub only sends messages, so it never competes with another program for
 the bot's updates.
 
