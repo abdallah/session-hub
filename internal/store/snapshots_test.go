@@ -71,21 +71,21 @@ func TestMoveFromSnapshot(t *testing.T) {
 	var linked [2]string
 	e.s.SetSnapshotLinker(func(moveID, sealID string) error { linked = [2]string{moveID, sealID}; return nil })
 	e.offline()
-	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "web:phone"); !errors.Is(err, ErrNotControllable) {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "web:phone"); !errors.Is(err, ErrNotControllable) {
 		t.Fatalf("offline without a snapshot: %v", err)
 	}
 	takenAt := e.clock.Now()
 	if _, err := e.s.PutSnapshot(ctx, e.tower.ID, moveSID, "bluebox", snapID, 123); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "cloud", "web:phone"); !errors.Is(err, ErrNotControllable) {
+	if _, err := e.s.CreateMove(ctx, moveSID, "cloud", "", "web:phone"); !errors.Is(err, ErrNotControllable) {
 		t.Errorf("cloud from a snapshot: %v", err)
 	}
 	// The agent was working when tower went quiet: the snapshot still moves.
 	if _, err := e.s.db.Exec(`UPDATE sessions SET agent_state = 'working' WHERE id = ?`, moveSID); err != nil {
 		t.Fatal(err)
 	}
-	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "web:phone")
+	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "web:phone")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestMoveFromSnapshotLinkFails(t *testing.T) {
 	if _, err := e.s.PutSnapshot(ctx, e.tower.ID, moveSID, "bluebox", snapID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "web:phone"); err == nil {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "web:phone"); err == nil {
 		t.Fatal("move created though the link failed")
 	}
 	if n := e.count("SELECT COUNT(*) FROM moves"); n != 0 {

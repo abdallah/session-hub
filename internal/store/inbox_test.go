@@ -630,7 +630,7 @@ func TestInboxMoveFailed(t *testing.T) {
 	e.moveReady(moveSID)
 	e.session(e.tower, "blk", "")
 	e.setState("blk", "blocked")
-	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	e.s.ClaimMove(ctx, e.tower.ID)
 	e.clock.Advance(time.Minute)
 	f, err := e.s.FinishMove(ctx, e.tower.ID, mv.ID, api.MoveResultIn{State: api.MoveFailed, Detail: "end session: Claude was still in the pane"})

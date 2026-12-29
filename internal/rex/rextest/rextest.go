@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/rex"
 )
 
 // script answers the rex commands sessionhub runs, from the files in
@@ -23,13 +25,18 @@ import (
 //     sessionhub labelled, and session:1, which it did not.
 //   - nostart: new and run fail. norun: run fails, as with no session open. noclaude_after_start: Claude does not run in
 //     what they create; otherwise new and run remove gone and noclaude.
+//   - down: every command fails, as with no server. stale: block calls work
+//     only with session:1, the session block inspect names.
 const script = `#!/bin/sh
 state="$FAKE_REX_STATE"
 printf '%s\n' "$*" >> "$state/calls"
+[ "$1" = --autostart=false ] && shift
+[ -e "$state/down" ] && { echo "Error: rex server is not running" >&2; exit 1; }
 case "$1 $2" in
 "block call")
   [ -e "$state/gone" ] && { echo "Error: block target \"$6\" not found: session scope: session \"$4\" not found" >&2; exit 3; }
   [ -e "$state/broken" ] && { echo "Error: connection refused" >&2; exit 1; }
+  [ -e "$state/stale" ] && [ "$4" != session:1 ] && { echo "Error: block target \"$6\" not found" >&2; exit 3; }
   case "$7" in
   format) printf '{"content":%s}' "$(cat "$state/frame")" ;;
   process) if [ -e "$state/noclaude" ]; then echo '{"foreground":{"pid":2,"name":"zsh"}}'; else echo '{"child":{"pid":2,"name":"claude"}}'; fi ;;
@@ -53,7 +60,11 @@ case "$1 $2" in
     echo '{"window_id":"window:run","block_ids":["block:run"]}'
   fi ;;
 "block ls") if [ -e "$state/gone" ]; then echo '{"blocks":[]}'; else echo '{"blocks":[{"block_id":"block:1"}]}'; fi ;;
-"ls --json") echo '{"sessions":[{"session_id":"session:new","label":"sessionhub: new in app"},{"session_id":"session:1","label":"mine"}]}' ;;
+"ls --json") echo '{"sessions":[{"session_id":"session:new","label":"sessionhub: new in app"},{"session_id":"session:1","label":"mine"},{"session_id":"session:2","label":"twice"},{"session_id":"session:3","label":"twice"}]}' ;;
+"block inspect")
+  [ -e "$state/gone" ] && { echo "Error: block target \"$3\" not found" >&2; exit 3; }
+  case "$3" in block:new) echo '{"session_id":"session:new"}' ;; *) echo '{"session_id":"session:1"}' ;; esac ;;
+"block close") : > "$state/gone" ;;
 "block focus") [ -e "$state/gone" ] && { echo "Error: block not found" >&2; exit 3; }; exit 0 ;;
 "session kill") : > "$state/gone" ;;
 *) echo "bad args: $*" >&2; exit 2 ;;
@@ -64,9 +75,26 @@ esac
 // first frame is empty.
 func Fake(t *testing.T) string {
 	t.Helper()
+	return fake(t, map[string]string{"rex": script})
+}
+
+// FakeWSL is Fake for WSL: the command is rex.exe, and Rex shows every
+// program as wsl.exe.
+func FakeWSL(t *testing.T) string {
+	t.Helper()
+	state := fake(t, map[string]string{"rex.exe": script,
+		"wslpath": "#!/bin/sh\necho '\\\\wsl.localhost\\Ubuntu-20.04\\'\n"})
+	Set(t, state, "noclaude", "")
+	return state
+}
+
+func fake(t *testing.T, cmds map[string]string) string {
+	t.Helper()
 	state, bin := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	for name, data := range cmds {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	Set(t, state, "frame", `""`)
 	t.Setenv("FAKE_REX_STATE", state)
@@ -74,12 +102,15 @@ func Fake(t *testing.T) string {
 	return state
 }
 
-// HideReal drops from PATH every directory that holds a rex command, so no
-// test runs the machine's own Rex. Call it from TestMain.
+// HideReal drops from PATH every directory that holds a rex command, and
+// forgets the Windows app, so no test runs the machine's own Rex. Call it from TestMain.
 func HideReal() {
+	rex.WindowsRex = ""
 	var keep []string
 	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
-		if _, err := os.Stat(filepath.Join(d, "rex")); err != nil {
+		_, err := os.Stat(filepath.Join(d, "rex"))
+		_, werr := os.Stat(filepath.Join(d, "rex.exe"))
+		if err != nil && werr != nil {
 			keep = append(keep, d)
 		}
 	}

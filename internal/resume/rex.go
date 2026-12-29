@@ -26,13 +26,13 @@ func HerdrUp(socket string) bool {
 }
 
 // Backends lists the terminal backends this machine has, herdr first: herdr
-// when its socket answers, Rex when the rex command is installed.
+// when its socket answers, Rex when its server answers.
 func Backends(socket string) []string {
 	out := []string{}
 	if HerdrUp(socket) {
 		out = append(out, api.BackendHerdr)
 	}
-	if rex.Installed() {
+	if rex.Up(context.Background()) {
 		out = append(out, api.BackendRex)
 	}
 	return out
@@ -212,16 +212,26 @@ func startInRex(ctx context.Context, s api.Session, o ControlOptions, args []str
 	return startClaudeInRex(ctx, dir, workspaceLabel(s), o, args)
 }
 
-// startClaudeInRex starts claude with args in a new Rex session in dir,
-// labelled label, and waits until Rex shows Claude in its block. Rex shows
+// startClaudeInRex starts claude with args in dir, in a new Rex session
+// labelled label or in a new tab of the one o.Place names, and waits until Rex shows Claude in its block. Rex shows
 // the new session in no app, so nothing loses focus. It returns
 // OutcomeResumed with the session and block.
 func startClaudeInRex(ctx context.Context, dir, label string, o ControlOptions, args []string) ControlResult {
-	session, block, err := rex.New(ctx, label, dir, append([]string{"claude"}, args...))
+	_, name, err := api.ParsePlace(o.Place)
 	if err != nil {
-		return failure(fmt.Errorf("start a Rex session: %s", termtext.Clean(err.Error(), maxScreenLine)))
+		return failure(err)
 	}
-	r := ControlResult{RexSession: session, RexBlock: block}
+	var session, block string
+	argv := append([]string{"claude"}, args...)
+	if name != "" {
+		session, block, err = rex.RunIn(ctx, name, dir, argv)
+	} else {
+		session, block, err = rex.New(ctx, label, dir, argv)
+	}
+	if err != nil {
+		return failure(fmt.Errorf("start Claude in Rex: %s", termtext.Clean(err.Error(), maxScreenLine)))
+	}
+	r := ControlResult{RexSession: session, RexBlock: block, RexShared: name != ""}
 	every, total := pollBounds(o)
 	deadline := time.Now().Add(total)
 	for {
@@ -306,7 +316,7 @@ func (e *env) localRex(s api.Session) (bool, error) {
 		return false, err
 	}
 	if running {
-		if err := rex.Focus(ctx, s.RexSession, s.RexBlock); err != nil {
+		if err := rex.Focus(ctx, s.RexBlock); err != nil {
 			return false, fmt.Errorf("focus Rex block %s: %w", clean(s.RexBlock), err)
 		}
 		fmt.Fprintf(e.out, "Focused Rex block %q, which still runs session %s.\n", s.RexBlock, shortID(s.ID))

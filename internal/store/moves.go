@@ -134,17 +134,20 @@ func (s *Store) SetBackends(ctx context.Context, machineID int64, backends []str
 }
 
 // noBackend is why a start on machine, or a move to it, is refused when its
-// watcher reported neither backend, else nil.
-func noBackend(machine, backends string) error {
-	if backends != backendsNone {
-		return nil
+// watcher reported neither backend, or no Rex for a place there, else nil.
+func noBackend(machine, backends, place string) error {
+	if backends == backendsNone {
+		return refusef("machine %q has no herdr or Rex", machine)
 	}
-	return refusef("machine %q has no herdr or Rex", machine)
+	if place != "" && !slices.Contains(strings.Split(backends, ","), api.BackendRex) {
+		return refusef("Rex is not running on machine %q", machine)
+	}
+	return nil
 }
 
 // moveSelect reads a move and its source machine's name.
 const moveSelect = `SELECT mv.id, mv.session_id, ms.name, mv.target, mv.state, mv.detail, mv.cloud_url,
-	mv.requested_by, mv.bundle_size, mv.created_at, mv.updated_at, mv.snapshot_at
+	mv.requested_by, mv.bundle_size, mv.created_at, mv.updated_at, mv.snapshot_at, mv.place
 FROM moves mv JOIN machines ms ON ms.id = mv.source_machine_id`
 
 func scanMove(sc scanner) (api.Move, error) {
@@ -152,7 +155,7 @@ func scanMove(sc scanner) (api.Move, error) {
 	var created, updated string
 	var snapAt sql.NullString
 	if err := sc.Scan(&m.ID, &m.SessionID, &m.Source, &m.Target, &m.State, &m.Detail, &m.CloudURL,
-		&m.By, &m.BundleSize, &created, &updated, &snapAt); err != nil {
+		&m.By, &m.BundleSize, &created, &updated, &snapAt, &m.Place); err != nil {
 		return api.Move{}, err
 	}
 	var err error
@@ -288,12 +291,18 @@ func (s *Store) GetMove(ctx context.Context, id string) (api.Move, error) {
 // api.MoveCloud), started by by (web:<name> or machine:<name>). Every rule
 // in docs/server.md, "Moves", that fails is ErrNotControllable with the
 // reason; an unknown session is ErrNotFound.
-func (s *Store) CreateMove(ctx context.Context, sessionID, target, by string) (api.Move, error) {
+func (s *Store) CreateMove(ctx context.Context, sessionID, target, place, by string) (api.Move, error) {
 	if !ValidSessionID(sessionID) {
 		return api.Move{}, invalidf("session id %q: use 1-128 letters, digits, '_', or '-', starting with a letter or digit", sessionID)
 	}
 	if target != api.MoveCloud && !ValidMachineName(target) {
 		return api.Move{}, invalidf("target %q: want a machine name or cloud", target)
+	}
+	if _, _, err := api.ParsePlace(place); err != nil {
+		return api.Move{}, invalidf("%v", err)
+	}
+	if place != "" && target == api.MoveCloud {
+		return api.Move{}, invalidf("place: a cloud move has none")
 	}
 	if !strings.HasPrefix(by, "web:") && !strings.HasPrefix(by, api.RequestedByMachinePrefix) {
 		return api.Move{}, invalidf("by %q: want web:<name> or machine:<name>", by)
@@ -376,7 +385,7 @@ func (s *Store) CreateMove(ctx context.Context, sessionID, target, by string) (a
 		} else if !ok {
 			return api.Move{}, refusef("the sessionhub watcher on %q is offline", target)
 		}
-		if err := noBackend(target, tbackends); err != nil {
+		if err := noBackend(target, tbackends, place); err != nil {
 			return api.Move{}, err
 		}
 		if tkey == "" {
@@ -389,12 +398,12 @@ func (s *Store) CreateMove(ctx context.Context, sessionID, target, by string) (a
 		return api.Move{}, err
 	}
 	nowS := formatTS(now)
-	mv := api.Move{ID: id, SessionID: sessionID, Source: srcName, Target: target, State: api.MoveRequested,
+	mv := api.Move{ID: id, SessionID: sessionID, Source: srcName, Target: target, Place: place, State: api.MoveRequested,
 		By: by, CreatedAt: now, UpdatedAt: now}
 	if online {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO moves (id, session_id, source_machine_id, target, target_machine_id,
-			state, created_at, updated_at, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, sessionID, srcID, target, targetID, api.MoveRequested, nowS, nowS, by); err != nil {
+			state, created_at, updated_at, requested_by, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, sessionID, srcID, target, targetID, api.MoveRequested, nowS, nowS, by, place); err != nil {
 			return api.Move{}, err
 		}
 		return mv, tx.Commit()
@@ -409,8 +418,8 @@ func (s *Store) CreateMove(ctx context.Context, sessionID, target, by string) (a
 		return api.Move{}, refusef("the sessionhub watcher on %q is offline, and it left no snapshot of this session for %q", srcName, target)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO moves (id, session_id, source_machine_id, target, target_machine_id,
-		state, created_at, updated_at, requested_by, bundle_size, seal_id, snapshot_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, sessionID, srcID, target, targetID, api.MoveUploaded, nowS, nowS, by, size, sealID, formatTS(taken)); err != nil {
+		state, created_at, updated_at, requested_by, bundle_size, seal_id, snapshot_at, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, sessionID, srcID, target, targetID, api.MoveUploaded, nowS, nowS, by, size, sealID, formatTS(taken), place); err != nil {
 		return api.Move{}, err
 	}
 	if err := s.linkSnapshot(id, sealID); err != nil {
@@ -494,7 +503,7 @@ func (s *Store) ClaimMove(ctx context.Context, machineID int64) (api.ControlClai
 	req := api.ControlRequest{ID: mv.ID, SessionID: mv.SessionID, Machine: machine, Action: action, State: api.ControlClaimed,
 		RequestedBy: mv.By, CreatedAt: mv.CreatedAt, ExpiresAt: mv.UpdatedAt.Add(MoveStepTTL), ClaimedAt: &now}
 	return api.ControlClaim{Request: req, Session: sess, Move: &api.MoveClaim{ID: mv.ID, Source: mv.Source,
-		Target: mv.Target, State: mv.State, PeerKey: peerKey, Detail: mv.Detail, SealID: sealID}}, true, nil
+		Target: mv.Target, Place: mv.Place, State: mv.State, PeerKey: peerKey, Detail: mv.Detail, SealID: sealID}}, true, nil
 }
 
 // moveRow is what the step checks read.

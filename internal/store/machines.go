@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"strings"
 
 	"github.com/abdallah/session-hub/internal/api"
 )
@@ -147,7 +148,7 @@ func (s *Store) RemoveMachine(ctx context.Context, name string) error {
 
 // ListMachines returns every machine ordered by name.
 func (s *Store) ListMachines(ctx context.Context) ([]api.Machine, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, ssh_host, herdr_host, last_seen, move_key, last_poll, net FROM machines ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, ssh_host, herdr_host, last_seen, move_key, last_poll, net, backends FROM machines ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -157,8 +158,8 @@ func (s *Store) ListMachines(ctx context.Context) ([]api.Machine, error) {
 	for rows.Next() {
 		var m api.Machine
 		var last, poll sql.NullString
-		var key, netJSON string
-		if err := rows.Scan(&m.Name, &m.SSHHost, &m.HerdrHost, &last, &key, &poll, &netJSON); err != nil {
+		var key, netJSON, backends string
+		if err := rows.Scan(&m.Name, &m.SSHHost, &m.HerdrHost, &last, &key, &poll, &netJSON, &backends); err != nil {
 			return nil, err
 		}
 		if netJSON != "" {
@@ -179,6 +180,9 @@ func (s *Store) ListMachines(ctx context.Context) ([]api.Machine, error) {
 		}
 		m.MoveReady = m.MoveKey != "" && ok
 		m.Online = ok
+		if backends != "" && backends != backendsNone {
+			m.Backends = strings.Split(backends, ",")
+		}
 		out = append(out, m)
 	}
 	return out, rows.Err()

@@ -106,7 +106,7 @@ func TestCreateMoveRules(t *testing.T) {
 	refused := func(t *testing.T, e *controlEnv, target, want string) {
 		t.Helper()
 		before := e.count("SELECT COUNT(*) FROM moves")
-		_, err := e.s.CreateMove(ctx, moveSID, target, "machine:tower")
+		_, err := e.s.CreateMove(ctx, moveSID, target, "", "machine:tower")
 		if !errors.Is(err, ErrNotControllable) || !strings.Contains(err.Error(), want) {
 			t.Errorf("target %s: %v, want 409 with %q", target, err, want)
 		}
@@ -163,16 +163,16 @@ func TestCreateMoveRules(t *testing.T) {
 
 	e := newControlEnv(t)
 	e.moveReady(moveSID)
-	if _, err := e.s.CreateMove(ctx, "nosuch-session", "bluebox", "machine:tower"); !errors.Is(err, ErrNotFound) {
+	if _, err := e.s.CreateMove(ctx, "nosuch-session", "bluebox", "", "machine:tower"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown session: %v", err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "bad name!", "machine:tower"); !errors.Is(err, ErrInvalid) {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bad name!", "", "machine:tower"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("bad target: %v", err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "someone"); !errors.Is(err, ErrInvalid) {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "someone"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("bad by: %v", err)
 	}
-	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "web:phone")
+	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "web:phone")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestCreateMoveRules(t *testing.T) {
 		t.Errorf("session's move: %+v", got)
 	}
 	refused(t, e, "bluebox", "move "+mv.ID+" of this session is requested")
-	if cm, err := e.s.CreateMove(ctx, moveSID, api.MoveCloud, "machine:bluebox"); err == nil {
+	if cm, err := e.s.CreateMove(ctx, moveSID, api.MoveCloud, "", "machine:bluebox"); err == nil {
 		t.Errorf("a cloud move beside an open one: %+v", cm)
 	}
 }
@@ -193,7 +193,7 @@ func TestClaimMoveFlow(t *testing.T) {
 	e := newControlEnv(t)
 	ctx := context.Background()
 	towerKey, blueboxKey := e.moveReady(moveSID)
-	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestClaimMoveFinishOnce(t *testing.T) {
 	e := newControlEnv(t)
 	ctx := context.Background()
 	e.moveReady(moveSID)
-	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	e.s.ClaimMove(ctx, e.tower.ID)
 	e.s.MoveUploaded(ctx, e.tower.ID, mv.ID, 10)
 	e.s.ClaimMove(ctx, e.bluebox.ID)
@@ -309,7 +309,7 @@ func TestFinishMoveBySource(t *testing.T) {
 	e := newControlEnv(t)
 	ctx := context.Background()
 	e.moveReady(moveSID)
-	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	e.s.ClaimMove(ctx, e.tower.ID)
 	if _, err := e.s.FinishMove(ctx, e.tower.ID, mv.ID, api.MoveResultIn{State: api.MoveDone}); !errors.Is(err, ErrRequestClosed) {
 		t.Errorf("source done on a machine move: %v", err)
@@ -339,7 +339,7 @@ func TestFinishMoveSourceNote(t *testing.T) {
 	e := newControlEnv(t)
 	ctx := context.Background()
 	e.moveReady(moveSID)
-	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	e.s.ClaimMove(ctx, e.tower.ID)
 	e.s.MoveUploaded(ctx, e.tower.ID, mv.ID, 10)
 	e.s.ClaimMove(ctx, e.bluebox.ID)
@@ -399,7 +399,7 @@ func TestCloudMoveDone(t *testing.T) {
 	ctx := context.Background()
 	e.moveReady(moveSID)
 	e.s.db.Exec("UPDATE machines SET move_key = '' WHERE id = ?", e.bluebox.ID) // a cloud move needs no target key
-	mv, err := e.s.CreateMove(ctx, moveSID, api.MoveCloud, "machine:tower")
+	mv, err := e.s.CreateMove(ctx, moveSID, api.MoveCloud, "", "machine:tower")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestExpireMoves(t *testing.T) {
 	e := newControlEnv(t)
 	ctx := context.Background()
 	e.moveReady(moveSID)
-	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, _ := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	e.clock.Advance(MoveRequestTTL - time.Second)
 	if got, _ := e.s.ExpireMoves(ctx); len(got) != 0 {
 		t.Fatalf("expired early: %+v", got)
@@ -466,7 +466,7 @@ func TestExpireMoves(t *testing.T) {
 	// a finish, because it may have ended the session.
 	e.poll(e.tower)
 	e.poll(e.bluebox)
-	mv2, err := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv2, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestControlRefusedDuringMove(t *testing.T) {
 	ctx := context.Background()
 	e.moveReady(moveSID)
 	queued := e.create(moveSID)
-	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower")
+	mv, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower")
 	if err != nil {
 		t.Fatal(err)
 	}

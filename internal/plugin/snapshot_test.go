@@ -73,7 +73,7 @@ func TestSnapshotMoveEndToEnd(t *testing.T) {
 	if err := e.sessionhub.st.RecordPoll(ctx, e.sessionhub.bluebox.id); err != nil {
 		t.Fatal(err)
 	}
-	mv, err := e.sessionhub.st.CreateMove(ctx, moveSID, "bluebox", "web:phone")
+	mv, err := e.sessionhub.st.CreateMove(ctx, moveSID, "bluebox", "", "web:phone")
 	if err != nil || mv.State != api.MoveUploaded {
 		t.Fatalf("move: %+v %v", mv, err)
 	}

@@ -118,7 +118,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 23
+const schemaVersion = 24
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -489,6 +489,13 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV24 records where a move or a start puts the session on its machine
+// (api.ParsePlace); empty is the machine's own choice.
+const schemaV24 = `
+ALTER TABLE moves ADD COLUMN place TEXT NOT NULL DEFAULT '';
+ALTER TABLE start_requests ADD COLUMN place TEXT NOT NULL DEFAULT '';
+`
+
 // schemaV23 records how to reach a machine (api.MachineNet as JSON), as its
 // watcher last reported it; empty until it reports.
 const schemaV23 = `
@@ -677,6 +684,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 23 {
 		if _, err := tx.ExecContext(ctx, schemaV23); err != nil {
 			return fmt.Errorf("migrate schema to v23: %w", err)
+		}
+	}
+	if v < 24 {
+		if _, err := tx.ExecContext(ctx, schemaV24); err != nil {
+			return fmt.Errorf("migrate schema to v24: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

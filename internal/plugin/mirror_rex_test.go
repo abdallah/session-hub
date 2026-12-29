@@ -12,29 +12,14 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/rex/rextest"
 )
 
-// fakeRex puts a rex on PATH that answers `block call` from a state dir:
-// format returns the JSON string in frame, write appends its args to
-// writes, and once gone exists every call fails the way rex does.
+// fakeRex is rextest.Fake with a block that shows A.
 func fakeRex(t *testing.T) string {
 	t.Helper()
-	state := t.TempDir()
-	bin := t.TempDir()
-	writeFile(t, filepath.Join(bin, "rex"), `#!/bin/sh
-state="$FAKE_REX_STATE"
-[ "$1 $2 $3 $5" = "block call -s -b" ] || { echo "bad args: $*" >&2; exit 2; }
-[ -e "$state/gone" ] && { echo "Error: block target \"$6\" not found: session scope: session \"$4\" not found" >&2; exit 3; }
-case "$7" in
-  format) printf '{"content":%s}' "$(cat "$state/frame")" ;;
-  process) if [ -e "$state/noclaude" ]; then echo '{"foreground":{"pid":2,"user_id":1000,"name":"zsh"}}'; else echo '{"foreground":{"pid":2,"user_id":1000,"name":"claude"},"ancestors":[{"pid":1,"user_id":1000,"name":"zsh"}]}'; fi ;;
-  write) printf '%s\n' "$8" >> "$state/writes"; echo '{"bytes_written":1}' ;;
-  *) echo "unknown method $7" >&2; exit 2 ;;
-esac
-`, 0o755)
-	writeFile(t, filepath.Join(state, "frame"), `"A"`, 0o644)
-	t.Setenv("FAKE_REX_STATE", state)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	state := rextest.Fake(t)
+	rextest.Set(t, state, "frame", `"A"`)
 	return state
 }
 

@@ -3,12 +3,18 @@ package rex_test
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/abdallah/session-hub/internal/rex"
 	"github.com/abdallah/session-hub/internal/rex/rextest"
 )
+
+func TestMain(m *testing.M) {
+	rextest.HideReal()
+	os.Exit(m.Run())
+}
 
 func TestBlockCalls(t *testing.T) {
 	state := rextest.Fake(t)
@@ -81,7 +87,7 @@ func TestStartFocusKill(t *testing.T) {
 	if b, err := rex.Run(ctx, "/tmp", []string{"claude"}); err != nil || b != "block:run" {
 		t.Errorf("Run = %q, %v", b, err)
 	}
-	if err := rex.Focus(ctx, s, b); err != nil {
+	if err := rex.Focus(ctx, b); err != nil {
 		t.Errorf("Focus = %v", err)
 	}
 	if err := rex.Kill(ctx, s); err != nil {

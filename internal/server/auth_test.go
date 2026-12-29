@@ -127,7 +127,7 @@ func TestAuthMatrix(t *testing.T) {
 	}
 	// packed is a move from tower to bluebox that tower claimed: tower uploads.
 	packed := func() string {
-		mv, err := e.st.CreateMove(ctx, movable(e.tokA), "bluebox", "machine:tower")
+		mv, err := e.st.CreateMove(ctx, movable(e.tokA), "bluebox", "", "machine:tower")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestAuthMatrix(t *testing.T) {
 	// unpacking is a move from bluebox to tower, uploaded and claimed by tower:
 	// tower downloads and posts the result.
 	unpacking := func() string {
-		mv, err := e.st.CreateMove(ctx, movable(e.tokB), "tower", "machine:bluebox")
+		mv, err := e.st.CreateMove(ctx, movable(e.tokB), "tower", "", "machine:bluebox")
 		if err != nil {
 			t.Fatal(err)
 		}

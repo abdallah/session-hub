@@ -498,6 +498,8 @@ func TestStopRex(t *testing.T) {
 	started := resume.ControlResult{Outcome: resume.OutcomeResumed, RexSession: "session:new", RexBlock: "block:new"}
 	running := started
 	running.Outcome = resume.OutcomeRunning
+	shared := started
+	shared.RexShared = true
 	for _, c := range []struct {
 		name          string
 		r             resume.ControlResult
@@ -507,6 +509,7 @@ func TestStopRex(t *testing.T) {
 		{"its own session, /exit works: killed all the same", started, "", true, false},
 		{"its own session, /exit ignored: killed", started, "exit_ignored", true, false},
 		{"its own session, block already gone", started, "gone", true, false},
+		{"a tab in an open session: only the tab is closed", shared, "exit_ignored", false, false},
 		{"a block that already ran Claude, /exit works: not killed", running, "", false, false},
 		{"a block that already ran Claude, /exit ignored: an error, not killed", running, "exit_ignored", false, true},
 	} {
@@ -516,6 +519,9 @@ func TestStopRex(t *testing.T) {
 				rextest.Set(t, state, c.file, "")
 			}
 			err := newM().stopRex(context.Background(), "mv", c.r)
+			if c.r.RexShared && !rextest.Called(t, state, "block close -s session:new -- block:new") {
+				t.Errorf("the tab was not closed: %q", rextest.Read(t, state, "calls"))
+			}
 			if (err != nil) != c.wantE || rextest.Called(t, state, "session kill -- session:new") != c.killed {
 				t.Errorf("err %v, calls %q; want error %v, killed %v", err, rextest.Read(t, state, "calls"), c.wantE, c.killed)
 			}
@@ -544,5 +550,32 @@ func TestMoveInRefusesCloneInUseByRexSession(t *testing.T) {
 	mv := e.sessionhub.move(t, in.Move.ID)
 	if want := "check clone: " + tt.clone + " is in use by session " + other + " in a Rex block"; mv.State != api.MoveFailed || mv.Detail != want {
 		t.Fatalf("move %+v, want failed with %q (logs:\n%s)", mv, want, e.logs)
+	}
+}
+
+// A move's place wins over herdr, which runs on the target too.
+func TestMoveInPlace(t *testing.T) {
+	for _, c := range []struct{ place, call, session, block string }{
+		{"rex", "--json -c ", "session:new", "block:new"},
+		{"rex:mine", "run --json --focus=false -s session:1 -c ", "session:1", "block:run"},
+	} {
+		t.Run(c.place, func(t *testing.T) {
+			state := rextest.Fake(t)
+			e := newMoveEnv(t, "idle")
+			tt := newTargetEnv(t, e)
+			in := e.packed(t)
+			in.Move.Place = c.place
+			tt.mover.handle(context.Background(), e.sessionhub.client(t, e.sessionhub.bluebox), in)
+			if mv := e.sessionhub.move(t, in.Move.ID); mv.State != api.MoveDone {
+				t.Fatalf("move %+v (logs:\n%s)", mv, e.logs)
+			}
+			if want := c.call + tt.clone + " -- claude --resume " + moveSID + "\n"; !rextest.Called(t, state, want) {
+				t.Errorf("calls %q, want %q", rextest.Read(t, state, "calls"), want)
+			}
+			s, _ := e.sessionhub.st.GetSession(context.Background(), moveSID)
+			if started, _ := tt.herdr.state(); started || s.RexSession != c.session || s.RexBlock != c.block {
+				t.Errorf("herdr started %v, row %q %q", started, s.RexSession, s.RexBlock)
+			}
+		})
 	}
 }

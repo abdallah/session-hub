@@ -19,7 +19,7 @@ import (
 // moveAPI is the part of *client.Client that sessionhub move uses.
 type moveAPI interface {
 	GetSession(ctx context.Context, idOrPrefix string) (api.SessionDetail, error)
-	CreateMove(ctx context.Context, sessionID, target string) (api.Move, error)
+	CreateMove(ctx context.Context, sessionID, target, place string) (api.Move, error)
 	GetMove(ctx context.Context, id string) (api.Move, error)
 }
 
@@ -33,7 +33,7 @@ const (
 )
 
 const moveUsage = `usage:
-  sessionhub move <id-or-prefix> <machine|cloud>
+  sessionhub move <id-or-prefix> <machine|cloud> [--rex[=SESSION]]
   sessionhub move --status <move-id>`
 
 // RunMove implements `sessionhub move`.
@@ -62,8 +62,24 @@ func moveKey(out io.Writer, path string, args []string) error {
 }
 
 func (e *env) move(ctx context.Context, args []string) error {
+	var place placeFlag
+	rest := make([]string, 0, len(args))
+	for _, a := range args { // --rex goes anywhere among the arguments
+		name, v, named := strings.Cut(a, "=")
+		if name != "--rex" {
+			rest = append(rest, a)
+			continue
+		}
+		if !named {
+			v = "true"
+		}
+		if err := place.Set(v); err != nil {
+			return fmt.Errorf("move: %w\n%s", err, moveUsage)
+		}
+	}
+	args = rest
 	switch {
-	case len(args) == 2 && args[0] == "--status":
+	case len(args) == 2 && args[0] == "--status" && place == "":
 		mv, err := e.moves.GetMove(ctx, args[1])
 		if err != nil {
 			return fmt.Errorf("move: %s", errText(err))
@@ -71,11 +87,14 @@ func (e *env) move(ctx context.Context, args []string) error {
 		fmt.Fprintln(e.out, clean(mv.ID, 0)+"  "+moveLine(mv))
 		return nil
 	case len(args) == 2 && !strings.HasPrefix(args[0], "-"):
+		if err := e.checkPlace(ctx, args[1], place); err != nil {
+			return fmt.Errorf("move: %w", err)
+		}
 		d, err := e.moves.GetSession(ctx, args[0])
 		if err != nil {
 			return fmt.Errorf("move: %s: %s", clean(args[0], 0), errText(err))
 		}
-		mv, err := e.moves.CreateMove(ctx, d.ID, args[1])
+		mv, err := e.moves.CreateMove(ctx, d.ID, args[1], string(place))
 		if err != nil {
 			return fmt.Errorf("move: %s", errText(err))
 		}

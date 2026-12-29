@@ -296,6 +296,9 @@ type Machine struct {
 	// Net is what the machine's watcher last reported about how to reach
 	// it, or nil before it reports.
 	Net *MachineNet `json:"net,omitempty"`
+	// Backends are the terminal backends the machine's watcher last
+	// reported (BackendHerdr, BackendRex); empty before it reports.
+	Backends []string `json:"backends,omitempty"`
 }
 
 // MachineNet is the body of PUT /v1/machines/self/net: how to reach the

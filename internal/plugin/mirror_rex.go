@@ -34,7 +34,7 @@ func newRexMirror() mirror { return rexMirror{every: attachPollEvery} }
 
 // Run returns nil when ctx ends or the block is gone.
 func (m rexMirror) Run(ctx context.Context, s api.Session, out io.Writer, in io.Reader) error {
-	if s.RexSession == "" || s.RexBlock == "" {
+	if s.RexBlock == "" {
 		return errors.New("session has no Rex block")
 	}
 	// alive is whether Claude still runs in the block, refreshed every

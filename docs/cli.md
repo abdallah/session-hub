@@ -41,7 +41,7 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub move <id-or-prefix> <machine\|cloud>` | Move a session to another machine, or hand it to a Claude Code cloud session, and print its progress for up to 3 minutes. See below. |
 | `sessionhub move --status <move-id>` | Print where a move is. |
 | `sessionhub move-key` | Print this machine's move key fingerprint (16 hex characters), creating the key if there is none. |
-| `sessionhub start <machine> [--dir D] [--trust] [-m "<prompt>"]` | Start a new Claude session on `<machine>`, with Remote Control on, in a new herdr workspace or Rex session, and print its link. See below. |
+| `sessionhub start <machine> [--dir D] [--trust] [--rex[=SESSION]] [-m "<prompt>"]` | Start a new Claude session on `<machine>`, with Remote Control on, in a new herdr workspace or Rex session, and print its link. See below. |
 | `sessionhub resume [--force] [--remote-control] <id-prefix>` | Get back into a session. See below. `--force` starts a session the server reports `live` or `blocked` even though no pane runs it to focus. `--remote-control` starts Claude with Remote Control on. Flags go before the prefix. |
 | `sessionhub resume --pick [--force] [--remote-control]` | Numbered list of this machine's sessions (live first, then newest; at most 30). Type a number, then the same logic as `sessionhub resume`. Empty input cancels. |
 | `sessionhub remote-control <id-prefix>` | Turn on Claude Code Remote Control for a session. See below. `-h` or `--help` prints the usage. |
@@ -614,6 +614,13 @@ Rex and no herdr. `sessionhub move <id-or-prefix> cloud` hands it to
 a new Claude Code cloud session instead (GitHub remotes only). You can run it
 on any machine.
 
+`--rex` puts the session in Rex even when the target runs herdr: in a new Rex
+session, or with `--rex=SESSION` in a new tab of the open Rex session with that
+label or ID. The command refuses it when the server doesn't list Rex for the
+target. A target lists Rex while its Rex server answers, checked once a minute.
+If no session, or more than one, has the label, the move fails on the target
+and the session restarts on the source.
+
 The session must be in a herdr pane or a Rex block on a machine whose watcher
 runs, and its agent must be idle or done. For a Rex block the agent's state
 comes from the session's hooks, so a session without hooks cannot move. If that machine's watcher is offline, the move uses the
@@ -648,7 +655,7 @@ server: don't move sessions until you find out why.
 ## `sessionhub start`
 
 ```
-sessionhub start <machine> [--dir DIR] [--trust] [-m "first prompt"]
+sessionhub start <machine> [--dir DIR] [--trust] [--rex[=SESSION]] [-m "first prompt"]
 ```
 
 Asks `<machine>`'s watcher to start a new Claude session with Remote Control
@@ -656,6 +663,7 @@ on, in a new herdr workspace in `DIR`, and follows the request for up to
 2 minutes 10 seconds. A machine with Rex and no herdr starts it in a new Rex
 session, and the last line ends "(started in a new Rex session)". A machine
 with neither answers `409`.
+`--rex` works as in `sessionhub move`.
 
 ```
 st_roa-9PDiUM1O9kEUXQZxZQ  starting a session on tower in ~/Code/app
