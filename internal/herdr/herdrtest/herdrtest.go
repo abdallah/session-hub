@@ -51,6 +51,9 @@ func (s *Server) Handle(method string, fn Handler) {
 
 // FixtureDir returns testdata/herdr/socket, located from this source file.
 func FixtureDir() string {
+	if runtime.GOOS == "windows" { // the tests run away from the sources: scripts/test-windows.sh
+		return filepath.Join("..", "..", "testdata", "herdr", "socket")
+	}
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "..", "..", "..", "testdata", "herdr", "socket")
 }
@@ -71,6 +74,9 @@ func key(method string, params json.RawMessage) string {
 // "no_fixture" error response. The server stops when the test ends.
 func New(t testing.TB, names ...string) *Server {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("herdr has no Windows version")
+	}
 	dir := FixtureDir()
 	if len(names) == 0 {
 		m, err := filepath.Glob(filepath.Join(dir, "*.ndjson"))

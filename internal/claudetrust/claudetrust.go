@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -37,7 +38,8 @@ func Path(getenv func(string) string, home string) string {
 }
 
 // Trusted reports whether Claude trusts dir: dir or a folder above it has
-// hasTrustDialogAccepted set in the config at path. A missing config trusts
+// hasTrustDialogAccepted set in the config at path. On Windows Claude writes
+// a folder as C:\a or as C:/a, so both count. A missing config trusts
 // nothing. dir must be absolute.
 func Trusted(path, dir string) (bool, error) {
 	if !filepath.IsAbs(dir) {
@@ -57,7 +59,7 @@ func Trusted(path, dir string) (bool, error) {
 		return false, fmt.Errorf("read %s: %w", path, err)
 	}
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
-		if accepted(cfg.Projects[d]) {
+		if accepted(cfg.Projects[d]) || accepted(cfg.Projects[filepath.ToSlash(d)]) {
 			return true, nil
 		}
 		if d == filepath.Dir(d) {
@@ -160,15 +162,17 @@ func trustOnce(path, dir string) (done bool, err error) {
 			return false, fmt.Errorf("read %s: projects: %w", path, err)
 		}
 	}
-	project := map[string]json.RawMessage{}
-	if raw, ok := projects[dir]; ok && string(raw) != "null" {
-		if err := json.Unmarshal(raw, &project); err != nil {
-			return false, fmt.Errorf("read %s: projects[%q]: %w", path, dir, err)
+	for _, key := range slices.Compact([]string{dir, filepath.ToSlash(dir)}) { // two spellings on Windows
+		project := map[string]json.RawMessage{}
+		if raw, ok := projects[key]; ok && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &project); err != nil {
+				return false, fmt.Errorf("read %s: projects[%q]: %w", path, key, err)
+			}
 		}
-	}
-	project[trustKey] = json.RawMessage("true")
-	if projects[dir], err = json.Marshal(project); err != nil {
-		return false, err
+		project[trustKey] = json.RawMessage("true")
+		if projects[key], err = json.Marshal(project); err != nil {
+			return false, err
+		}
 	}
 	if cfg["projects"], err = json.Marshal(projects); err != nil {
 		return false, err

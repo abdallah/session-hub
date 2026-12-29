@@ -18,6 +18,7 @@ import (
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/herdr/herdrtest"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 // ---- helpers ----
@@ -739,6 +740,7 @@ func TestSummaryRules(t *testing.T) {
 // a log, then runs script.
 func fakeClaude(t *testing.T, script string) (logPath string) {
 	t.Helper()
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	logPath = filepath.Join(dir, "calls.log")
 	body := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + logPath + "\n" + script + "\n"

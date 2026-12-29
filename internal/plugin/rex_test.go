@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -178,7 +179,9 @@ func TestRunWatcherWithoutHerdr(t *testing.T) {
 		t.Fatalf("lock: %v %v", held, err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- runWatcher(context.Background(), dir, sock, true, hub.clientFor(hub.URL), nil, logger) }()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() { done <- runWatcher(ctx, dir, sock, true, hub.clientFor(hub.URL), nil, logger) }()
 	waitUntil(t, "the wait for the lock", func() bool { return logged("waiting for it to exit") })
 	if n := hub.count(http.MethodPut, "/v1/machines/self/backends"); n != 0 {
 		t.Fatalf("%d heartbeats while another watcher holds the lock", n)
@@ -197,6 +200,11 @@ func TestRunWatcherWithoutHerdr(t *testing.T) {
 	case err := <-done:
 		t.Fatalf("watcher exited without a socket: %v", err)
 	default:
+	}
+	if runtime.GOOS == "windows" { // no herdr there
+		stop()
+		<-done
+		return
 	}
 	// herdr starts: the watcher exits, and its next start uses the socket.
 	ln, err := net.Listen("unix", sock)

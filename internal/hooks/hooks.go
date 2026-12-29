@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -23,6 +24,7 @@ import (
 	"github.com/abdallah/session-hub/internal/gitinfo"
 	"github.com/abdallah/session-hub/internal/herdr"
 	"github.com/abdallah/session-hub/internal/paths"
+	"github.com/abdallah/session-hub/internal/winpath"
 )
 
 const (
@@ -169,6 +171,7 @@ func (h *handler) run(ctx context.Context, args []string) error {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return fmt.Errorf("hook %s: bad stdin JSON: %w", event, err)
 	}
+	in.CWD = nativeDir(in.CWD)
 	if in.AgentID != "" {
 		return nil // subagent call: the parent session already reports
 	}
@@ -277,6 +280,15 @@ func (h *handler) startDigest(id string) {
 	if err := startDetached(h.digestCmd(id)); err != nil {
 		fmt.Fprintf(h.stderr, "hook: start digest: %v\n", err)
 	}
+}
+
+// nativeDir is cwd as Windows writes it, on Windows: Claude can report /c/x
+// from Git Bash, or C:/x, and the server and Git compare directories.
+func nativeDir(cwd string) string {
+	if runtime.GOOS == "windows" {
+		return winpath.Native(cwd)
+	}
+	return cwd
 }
 
 // startDetached starts cmd in its own session without waiting for it. A nil

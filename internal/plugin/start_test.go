@@ -100,7 +100,7 @@ func TestStartRunnerOptOut(t *testing.T) {
 		t.Fatalf("untrusted: %+v", in)
 	}
 	// Trusted, it gets as far as herdr, which isn't running.
-	trusted := `{"projects": {"` + home + `": {"hasTrustDialogAccepted": true}}}`
+	trusted := `{"projects": {"` + filepath.ToSlash(home) + `": {"hasTrustDialogAccepted": true}}}`
 	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(trusted), 0o600); err != nil {
 		t.Fatal(err)
 	}

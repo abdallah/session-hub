@@ -8,10 +8,13 @@ import (
 	"github.com/abdallah/session-hub/internal/winproc"
 )
 
-// isWatcherPID reports whether process pid is sessionhub. The caller has the
-// PID from the lock only a watcher holds.
+// isWatcherPID reports whether process pid runs this program's binary, also
+// after an upgrade renamed the running one to .old. The caller has the PID
+// from the lock only a watcher holds.
 func isWatcherPID(pid int) bool {
-	return strings.EqualFold(filepath.Base(winproc.Exe(pid)), "sessionhub.exe")
+	self, err := os.Executable()
+	exe := strings.TrimSuffix(filepath.Base(winproc.Exe(pid)), ".old")
+	return err == nil && strings.EqualFold(exe, filepath.Base(self))
 }
 
 // endProcess ends process pid at once: Windows has no SIGTERM. The watcher

@@ -32,7 +32,9 @@ const moveSID = "5e5e5e5e-1111-4222-8333-444455556666"
 
 func gitIsolate(t *testing.T) {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	writeFile(t, global, "[core]\n\tautocrlf = input\n", 0o600) // what a move needs on Windows
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_AUTHOR_NAME", "Hub Test")
 	t.Setenv("GIT_AUTHOR_EMAIL", "sessionhub@example.test")

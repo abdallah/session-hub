@@ -14,6 +14,7 @@ import (
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/winpath"
 )
 
 // startAPI is the part of *client.Client that sessionhub start uses.
@@ -98,7 +99,7 @@ func checkTrustDir(d string) error {
 	switch {
 	case d == "~" || d == "~/":
 		return errors.New("start: --trust won't trust the home directory, which would trust every folder under it; pass --dir with a folder inside it")
-	case !strings.HasPrefix(d, "/") && !strings.HasPrefix(d, "~/"):
+	case !strings.HasPrefix(d, "/") && !winpath.IsAbs(d) && !strings.HasPrefix(d, "~/"):
 		return fmt.Errorf("start: --trust needs an absolute --dir (/... or ~/...), not %q", d)
 	}
 	return nil

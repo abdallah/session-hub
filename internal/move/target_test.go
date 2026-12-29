@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -397,5 +398,73 @@ func TestPrepareCloneUnpushedCommits(t *testing.T) {
 	data, _ = buildFor(t, work, newClaudeDir(t, testSessionID))
 	if b, err = Extract(data); err != nil || b.Commits != nil {
 		t.Errorf("after the push: %d bytes, %v", len(b.Commits), err)
+	}
+}
+
+func TestCheckLineEndings(t *testing.T) {
+	_, work := newRepo(t)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	for _, c := range []struct {
+		autocrlf, eol string
+		ok            bool
+	}{
+		{"input", "", true}, {"false", "lf", true}, {"false", "", false}, {"true", "", false}, {"true", "lf", false}, {"", "", false}} {
+		for k, v := range map[string]string{"core.autocrlf": c.autocrlf, "core.eol": c.eol} {
+			if v == "" {
+				exec.Command("git", "-C", work, "config", "--unset", k).Run()
+			} else {
+				gitT(t, work, "config", k, v)
+			}
+		}
+		if err := CheckLineEndings(context.Background(), work); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}
+
+// A move keeps every byte: LF and CRLF, changed and untracked, with
+// attributes that ask for the system's line endings.
+func TestMoveKeepsLineEndings(t *testing.T) {
+	ctx := context.Background()
+	origin, work := newRepo(t)
+	conf := func(dir string) { gitT(t, dir, "config", "core.autocrlf", "input") }
+	conf(work)
+	writeFile(t, filepath.Join(work, ".gitattributes"), "*.md text=auto\n", 0o644)
+	writeFile(t, filepath.Join(work, "lf.md"), "one\ntwo\n", 0o644)
+	gitT(t, work, "add", "-A")
+	gitT(t, work, "commit", "-q", "-m", "attributes")
+	gitT(t, work, "-c", "core.autocrlf=false", "commit", "-q", "--allow-empty", "-m", "x")
+	writeFile(t, filepath.Join(work, "crlf.txt"), "one\r\ntwo\r\n", 0o644)
+	gitT(t, work, "-c", "core.autocrlf=false", "add", "crlf.txt")
+	gitT(t, work, "commit", "-q", "-m", "crlf")
+	gitT(t, work, "push", "-q")
+	want := map[string]string{"lf.md": "one\nchanged\n", "crlf.txt": "one\r\nchanged\r\n", "new-lf.md": "a\nb\n", "new-crlf.txt": "a\r\nb\r\n"}
+	for n, data := range want {
+		writeFile(t, filepath.Join(work, n), data, 0o644)
+	}
+	raw, _ := buildFor(t, work, newClaudeDir(t, testSessionID))
+	b, err := Extract(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitT(t, filepath.Dir(clone), "clone", "-q", "-c", "core.autocrlf=input", origin, clone)
+	co, err := PrepareClone(ctx, clone, "main", b.Manifest.Head, b.Commits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := co.Apply(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	for n, data := range want {
+		if got, _ := os.ReadFile(filepath.Join(clone, n)); string(got) != data {
+			t.Errorf("%s: %q, want %q", n, got, data)
+		}
+	}
+	if err := co.Undo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitT(t, clone, "status", "--porcelain"); got != "" {
+		t.Errorf("after Undo: %s", got)
 	}
 }

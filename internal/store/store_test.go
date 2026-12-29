@@ -235,3 +235,11 @@ func TestStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckStartInDirs(t *testing.T) {
+	for dir, ok := range map[string]bool{`C:\Users\me`: true, `C:/Users/me`: true, "~/x": true, "/x": true, `C:x`: false, `\x`: false, "x": false} {
+		if err := checkStartIn(api.StartIn{Dir: dir}); (err == nil) != ok {
+			t.Errorf("dir %q: %v", dir, err)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/abdallah/session-hub/internal/api"
 	"github.com/abdallah/session-hub/internal/client"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 // stubAPI serves one machine list.
@@ -32,6 +33,7 @@ func (s stubAPI) CreateControl(context.Context, string) (api.ControlRequest, err
 // functions that print "name arg... END" NUL-separated, and returns the
 // records. It proves what a POSIX shell parses the printed text into.
 func argvOf(t *testing.T, script string) [][]string {
+	ostest.NeedsSh(t)
 	t.Helper()
 	const stubs = `rec() { printf '%s\0' "$@" END; }
 cd() { rec cd "$@"; }
@@ -51,6 +53,7 @@ herdr() { rec herdr "$@"; }
 type remoteHome struct{ dir, sessionhub, shell string }
 
 func newRemoteHome(t *testing.T) remoteHome {
+	ostest.NeedsSh(t)
 	t.Helper()
 	dir := t.TempDir()
 	h := remoteHome{dir: dir, sessionhub: filepath.Join(dir, ".local", "bin", "sessionhub"), shell: filepath.Join(dir, "login-shell")}
@@ -69,6 +72,7 @@ func newRemoteHome(t *testing.T) remoteHome {
 // run parses cmd the way the remote side of `ssh -t host cmd` does: sh -c
 // with the remote HOME and SHELL, and a PATH without ~/.local/bin.
 func (h remoteHome) run(t *testing.T, cmd string) [][]string {
+	ostest.NeedsSh(t)
 	t.Helper()
 	c := exec.Command("sh", "-c", cmd)
 	c.Env = []string{"HOME=" + h.dir, "SHELL=" + h.shell, "PATH=/usr/bin:/bin"}

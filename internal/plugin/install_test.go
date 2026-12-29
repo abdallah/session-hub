@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -190,6 +191,9 @@ func TestInstallIdempotentAndUninstall(t *testing.T) {
 // that file, install fails with a pointer to `make install`, and writes and
 // links nothing.
 func TestInstallUsesInstalledBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("herdr has no Windows version")
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home) // the same on Windows
@@ -302,6 +306,9 @@ func TestInstallHerdrFailure(t *testing.T) {
 // The committed index manifest must match IndexManifest; regenerate it with
 // `go test ./internal/plugin -run TestIndexManifest -update-index`.
 func TestIndexManifest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("herdr has no Windows version")
+	}
 	path := filepath.Join("..", "..", ManifestFile)
 	if *updateIndex {
 		if err := os.WriteFile(path, []byte(IndexManifest()), 0o644); err != nil {

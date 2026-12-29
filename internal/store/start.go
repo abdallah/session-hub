@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/winpath"
 )
 
 // MaxPendingStartsPerMachine caps one machine's pending start requests. A
@@ -25,7 +26,7 @@ var startIDRE = regexp.MustCompile(`^st_[A-Za-z0-9_-]{22}$`)
 func ValidStartID(id string) bool { return startIDRE.MatchString(id) }
 
 // checkStartIn validates a start request's directory and prompt. The
-// directory must look absolute (/... or ~/...); the machine's watcher checks
+// directory must look absolute (/..., C:\..., or ~/...); the machine's watcher checks
 // that it exists and is inside its home directory.
 func checkStartIn(in api.StartIn) error {
 	if _, _, err := api.ParsePlace(in.Place); err != nil {
@@ -41,7 +42,7 @@ func checkStartIn(in api.StartIn) error {
 	if err := checkNoControl("dir", dir); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(dir, "/") && dir != "~" && !strings.HasPrefix(dir, "~/") {
+	if !strings.HasPrefix(dir, "/") && !winpath.IsAbs(dir) && dir != "~" && !strings.HasPrefix(dir, "~/") {
 		return invalidf("dir %q: want an absolute path, or one starting with ~/", dir)
 	}
 	if n := utf8.RuneCountInString(in.Prompt); n > api.MaxStartPromptRunes {

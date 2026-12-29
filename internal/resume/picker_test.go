@@ -7,9 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestOpenPickerArguments(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "herdr")
 	argsFile := filepath.Join(dir, "args")
@@ -32,6 +35,7 @@ func TestOpenPickerArguments(t *testing.T) {
 }
 
 func TestOpenInboxArguments(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "herdr")
 	argsFile := filepath.Join(dir, "args")
@@ -53,6 +57,7 @@ func TestOpenInboxArguments(t *testing.T) {
 // herdr answers `plugin pane open` with a JSON line; a successful open prints
 // nothing, and a failed one shows what herdr said.
 func TestOpenPaneQuietOnSuccess(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	ok := filepath.Join(dir, "herdr-ok")
 	bad := filepath.Join(dir, "herdr-bad")

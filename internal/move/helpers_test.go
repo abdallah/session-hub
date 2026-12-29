@@ -17,7 +17,9 @@ const testSessionID = "11111111-2222-4333-8444-555555555555"
 // of the test and gives commits a fixed identity.
 func gitIsolate(t *testing.T) {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	writeFile(t, global, "[core]\n\tautocrlf = input\n", 0o600) // what a move needs on Windows
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_AUTHOR_NAME", "Hub Test")
 	t.Setenv("GIT_AUTHOR_EMAIL", "sessionhub@example.test")

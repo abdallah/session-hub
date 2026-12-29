@@ -115,7 +115,7 @@ func TestStartNew(t *testing.T) {
 			req: req(app, ""), config: "{broken", want: OutcomeError, errHas: "can't tell whether Claude trusts",
 			never: []string{"workspace.create"}},
 		{name: "a trusted parent trusts the directory",
-			req: req(app, ""), config: `{"projects": {"` + home + `": {"hasTrustDialogAccepted": true}}}`,
+			req: req(app, ""), config: `{"projects": {"` + filepath.ToSlash(home) + `": {"hasTrustDialogAccepted": true}}}`,
 			want: OutcomeStarted, wantURL: rcURL, calls: []string{"workspace.create"}},
 		{name: "trust marks only the directory, then starts",
 			req: trusting("~/untrusted"), want: OutcomeStarted, wantURL: rcURL,
@@ -136,7 +136,7 @@ func TestStartNew(t *testing.T) {
 				sock = filepath.Join(t.TempDir(), "none.sock")
 			}
 			config := filepath.Join(t.TempDir(), ".claude.json")
-			body := `{"projects": {"` + realApp + `": {"hasTrustDialogAccepted": true}}}`
+			body := `{"projects": {"` + filepath.ToSlash(realApp) + `": {"hasTrustDialogAccepted": true}}}`
 			if tc.config != "" {
 				body = tc.config
 			}

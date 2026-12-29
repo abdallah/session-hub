@@ -8,11 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/abdallah/session-hub/internal/winpath"
 )
 
 // Clone search and project folder limits.
@@ -94,8 +97,17 @@ func FindClone(ctx context.Context, roots []string, remote, rootRelPath string) 
 
 // CheckClone fails when the clone has uncommitted tracked changes, or when a
 // carried path (an untracked file of the bundle, or a file its patch creates:
-// PatchNewFiles) already exists there.
+// PatchNewFiles) already exists there. On Windows it also fails on a name that
+// Windows can't store and on a clone that converts line endings.
 func CheckClone(ctx context.Context, root string, carried []string) error {
+	if runtime.GOOS == "windows" {
+		if err := winpath.CheckNames(carried); err != nil {
+			return err
+		}
+		if err := CheckLineEndings(ctx, root); err != nil {
+			return err
+		}
+	}
 	out, err := git(ctx, root, "status", "--porcelain", "--untracked-files=no")
 	if err != nil {
 		return err
@@ -442,6 +454,17 @@ func WriteSession(claudeDir, cwd string, b *Bundle) ([]string, error) {
 		return nil, err
 	} else if len(ts) > 0 {
 		return nil, fmt.Errorf("session %s already has a transcript here: %s", id, ts[0])
+	}
+	if runtime.GOOS == "windows" {
+		for _, fs := range [][]File{b.Sidecar, b.History} {
+			var names []string
+			for _, f := range fs {
+				names = append(names, f.Name)
+			}
+			if err := winpath.CheckNames(names); err != nil {
+				return nil, err
+			}
+		}
 	}
 	proj, err := ProjectDir(claudeDir, cwd)
 	if err != nil {

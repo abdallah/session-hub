@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/api"
+	"github.com/abdallah/session-hub/internal/ostest"
 )
 
 func TestPlanJump(t *testing.T) {
@@ -150,6 +151,7 @@ func TestJumpRemoteFocusesExistingTab(t *testing.T) {
 }
 
 func TestJumpRemoteCreatesTab(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
 	bin := filepath.Join(dir, "herdr")
@@ -192,6 +194,7 @@ func TestJumpRemoteCreatesTab(t *testing.T) {
 // exitErr is an *exec.ExitError with the given status, wrapped with a stderr
 // message the way runSSH does.
 func exitErr(t *testing.T, code int, msg string) error {
+	ostest.NeedsSh(t)
 	t.Helper()
 	err := exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
 	var ee *exec.ExitError
@@ -257,6 +260,7 @@ func TestJumpRemoteFallbacks(t *testing.T) {
 // TestRunSSH uses a fake ssh on PATH: it gets BatchMode, stdin from
 // /dev/null, and stops when ctx is cancelled.
 func TestRunSSH(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argsFile + "\nif [ \"$3\" = hang ]; then exec sleep 30; fi\n" +
@@ -303,6 +307,7 @@ func TestAliasTarget(t *testing.T) {
 // for herdr --remote instead of the server's host (often unreachable from
 // this machine, like a Cloudflare hostname).
 func TestJumpRemotePrefersAlias(t *testing.T) {
+	ostest.NeedsSh(t)
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
 	bin := filepath.Join(dir, "herdr")

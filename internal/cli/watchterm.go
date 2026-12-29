@@ -64,11 +64,11 @@ func withRawTerminal(stty sttyFunc, out io.Writer, fn func() error) error {
 // closing) end the loop, so the terminal is restored. In raw mode Ctrl+C is
 // a key, not a signal.
 func (e *env) runWatch(ctx context.Context) error {
-	if runtime.GOOS == "windows" {
-		return errors.New("inbox --watch: not supported on Windows; use sessionhub inbox")
-	}
 	if e.isTerminal == nil || !e.isTerminal() {
 		return errors.New("inbox --watch: stdin and stdout must be a terminal")
+	}
+	if runtime.GOOS == "windows" {
+		return errors.New("inbox --watch: not supported on Windows; use sessionhub inbox")
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()

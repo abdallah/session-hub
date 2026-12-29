@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -656,5 +657,15 @@ func TestNotificationTypesBlockOnlyWhenWaitingOnUser(t *testing.T) {
 				t.Fatalf("type %q requests = %+v", c.typ, vs)
 			}
 		})
+	}
+}
+
+func TestNativeDir(t *testing.T) {
+	want := "/c/Users/me"
+	if runtime.GOOS == "windows" {
+		want = `C:\Users\me`
+	}
+	if got := nativeDir("/c/Users/me"); got != want {
+		t.Errorf("nativeDir = %q, want %q", got, want)
 	}
 }

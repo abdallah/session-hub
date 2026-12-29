@@ -30,7 +30,7 @@
 
 ## Decisions
 
-- **Line endings:** on Windows, a move in either direction is refused when the clone's effective `core.autocrlf` is `true`. The error gives the command that fixes it. Converting during a move risks changing files without a sign.
+- **Line endings:** on Windows, a move in either direction is refused unless the clone has `core.autocrlf=input`, or `core.eol=lf` without `autocrlf=true`. With `false`, a file marked `text=auto` still gets CRLF. The error gives the `git clone` command to use. Converting during a move risks changing files without a sign.
 - **Start at sign-in:** a value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. A Task Scheduler logon trigger can need admin rights.
 - **Stopping the watcher:** Windows has no `SIGTERM`, so `stopWatcher` ends the process after it checks the executable. The watcher already has to survive being killed at any point.
 - **Shell:** Rex runs `claude.exe` directly, not inside PowerShell. The tab closes when Claude exits, as on the other machines.
@@ -91,7 +91,7 @@
 - [ ] **Step 1:** Failing table tests. `IsAbs`: true for `C:\a`, `C:/a`; false for `C:a`, `\a`, `a`, `~/a`. `Native`: the three forms above. `CheckNames` refuses `a:b`, `a?`, `aux`, `AUX.txt`, `dir./x`, `x ` (trailing space), and the pair `Makefile`, `makefile`; it accepts `.env`, `a b.txt`, and `ünï.md`.
 - [ ] **Step 2:** Implement, then accept Windows directories in the store and CLI start checks. `sessionhub start blu-win --dir 'C:\x'` and `--dir '~/x'` both work.
 - [ ] **Step 3:** On Windows, the hook normalizes `cwd` with `Native`, trust lookup accepts both spellings of a folder and trusts it if either says `true`, and `inClone` compares without case. The first write to `.claude.json` keeps the spelling that exists.
-- [ ] **Step 4:** On Windows, `CheckClone` calls `CheckNames` with every name in the bundle's patch and untracked files, before any write. `CheckLineEndings` runs on both ends of a move. Its error: `the clone at <dir> converts line endings; run: git -C <dir> config core.autocrlf false, then check out its files again`.
+- [ ] **Step 4:** On Windows, `CheckClone` calls `CheckNames` with every name in the bundle's patch and untracked files, before any write. `CheckLineEndings` runs on both ends of a move. Its error names `git clone -c core.autocrlf=input <url>`.
 - [ ] **Step 5:** Round-trip test on Windows: a patch and an untracked file with LF, and one with CRLF, arrive byte for byte, and `Undo` leaves the clone clean.
 - [ ] **Step 6:** Run the `store`, `cli`, `move`, `plugin`, `hooks`, and `claudetrust` tests on Linux and with `make test-windows`. Commit.
 

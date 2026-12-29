@@ -370,7 +370,7 @@ func (h *handler) permissionRequest(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, h.permWait)
 	defer cancel()
 	req, err := c.CreatePermission(ctx, in.SessionID, api.PermissionIn{ToolName: cleanText(in.ToolName, 128),
-		ToolInput: input, CWD: foldControl(in.CWD), Suggestions: suggestions})
+		ToolInput: input, CWD: foldControl(nativeDir(in.CWD)), Suggestions: suggestions})
 	if err != nil {
 		return h.permissionError(err)
 	}

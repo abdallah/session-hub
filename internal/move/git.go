@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -139,6 +140,11 @@ func ReadRepo(ctx context.Context, cwd string, roots []string) (Repo, error) {
 	if err != nil || root == "" {
 		return Repo{}, fmt.Errorf("%s is not in a Git repository", cwd)
 	}
+	if runtime.GOOS == "windows" {
+		if err := CheckLineEndings(ctx, root); err != nil {
+			return Repo{}, err
+		}
+	}
 	r := Repo{Root: root}
 	if r.Remote, err = git(ctx, root, "remote", "get-url", "origin"); err != nil || r.Remote == "" {
 		return Repo{}, errors.New("the repository has no origin remote")
@@ -154,6 +160,21 @@ func ReadRepo(ctx context.Context, cwd string, roots []string) (Repo, error) {
 	}
 	r.RootRel = rootRel(root, roots)
 	return r, nil
+}
+
+// CheckLineEndings fails when Git in root writes a file with other line
+// endings than the repository holds, as Git for Windows does by default: a
+// move would change files without a word. core.autocrlf=input never converts
+// on checkout. With false, a file marked text follows core.eol.
+func CheckLineEndings(ctx context.Context, root string) error {
+	get := func(key string) string {
+		v, _ := git(ctx, root, "config", "--get", key) // unset is an error
+		return strings.ToLower(v)
+	}
+	if crlf := get("core.autocrlf"); crlf == "input" || crlf != "true" && get("core.eol") == "lf" {
+		return nil
+	}
+	return fmt.Errorf("Git converts line endings in %s, which could change moved files; clone it again with: git clone -c core.autocrlf=input <url>", root)
 }
 
 // relUnder is dir relative to root, slash-separated, "" for root itself,
