@@ -578,3 +578,26 @@ func TestMoveInPlace(t *testing.T) {
 		})
 	}
 }
+
+// Claude's own hook usually ends the session before the watcher sees the
+// block gone; the empty Rex session goes all the same.
+func TestWatcherReapsAfterHookEnd(t *testing.T) {
+	state := rextest.Fake(t)
+	h := newLiveHub(t)
+	w := newWatcher(client.NewQueue(t.TempDir()), nil, "default", h.clientFunc(), nil, log.New(io.Discard, "", 0))
+	w.machine = "tower"
+	w.backends = func() []string { return []string{api.BackendRex} }
+	now := time.Now()
+	w.heartbeat(context.Background(), now)
+	if rextest.Called(t, state, "session kill") {
+		t.Fatal("ended a Rex session that has a block")
+	}
+	rextest.Set(t, state, "gone", "")
+	w.heartbeat(context.Background(), now.Add(heartbeatInterval))
+	if !rextest.Called(t, state, "session kill -- session:new") {
+		t.Error("the empty Rex session sessionhub created stays")
+	}
+	if rextest.Called(t, state, "session kill -- session:1") {
+		t.Error("ended a Rex session of the user")
+	}
+}

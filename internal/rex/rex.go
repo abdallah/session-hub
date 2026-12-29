@@ -374,16 +374,23 @@ const LabelPrefix = "sessionhub: "
 // Rex keeps a session whose command exited, empty. Any other session, and
 // any failure, changes nothing.
 func Reap(ctx context.Context, session string) {
-	if ids, _, err := blocks(ctx, session); err != nil || len(ids) != 0 {
-		return
-	}
+	reap(ctx, func(id string) bool { return id == session })
+}
+
+// ReapAll is Reap for every session.
+func ReapAll(ctx context.Context) { reap(ctx, func(string) bool { return true }) }
+
+func reap(ctx context.Context, match func(id string) bool) {
 	all, err := sessions(ctx)
 	if err != nil {
 		return
 	}
 	for _, s := range all {
-		if s.ID == session && strings.HasPrefix(s.Label, LabelPrefix) {
-			Kill(ctx, session)
+		if !match(s.ID) || !strings.HasPrefix(s.Label, LabelPrefix) {
+			continue
+		}
+		if ids, _, err := blocks(ctx, s.ID); err == nil && len(ids) == 0 {
+			Kill(ctx, s.ID)
 		}
 	}
 }

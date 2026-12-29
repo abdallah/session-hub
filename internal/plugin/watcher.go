@@ -324,7 +324,7 @@ const rexEnded = `{"reason":"rex_block_gone"}`
 // can't be read, changes nothing: Claude may run under a multiplexer in it,
 // and the session's hooks report its end. Sessions that run are the cache's
 // Rex entries, so digests and snapshots cover them. A Rex session sessionhub
-// created is ended once its block is gone (rex.Reap).
+// created is ended once its block is gone (rex.ReapAll).
 func (w *watcher) rexBeat(ctx context.Context, c *client.Client, now time.Time) {
 	if w.machine == "" || !rex.Installed() {
 		return
@@ -344,6 +344,7 @@ func (w *watcher) rexBeat(ctx context.Context, c *client.Client, now time.Time) 
 			}
 		}
 	}()
+	defer rex.ReapAll(ctx) // also for a session its hooks ended first
 	for _, s := range list {
 		if s.Backend() != api.BackendRex || s.Status == api.StatusEnded {
 			continue
@@ -356,7 +357,6 @@ func (w *watcher) rexBeat(ctx context.Context, c *client.Client, now time.Time) 
 			if err := c.PostEvent(ctx, s.ID, api.EventIn{Kind: api.KindEnded, Source: api.SourcePlugin, TS: now, Payload: json.RawMessage(rexEnded)}); err != nil {
 				w.logf(now, "rex: end session %s: %s", s.ID, cleanErr(err))
 			}
-			rex.Reap(ctx, s.RexSession)
 		case err != nil:
 			w.logf(now, "rex: session %s: %s", s.ID, cleanErr(err))
 		case running:
