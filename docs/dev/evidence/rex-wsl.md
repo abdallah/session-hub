@@ -22,4 +22,21 @@ Found by this test and not by the fakes:
 - An interactive zsh in a new block stopped partway through `.zshrc`, so hooks
   did not find `node`.
 
-Not checked yet: a move from togh, which needs the new server and watchers.
+## Rollout
+
+2026-12-29, v0.3.0-48-g957473d on togh and blu, schema v28.
+
+- `TestAuthMatrix` on the merged code: 79 routes x 27 credentials, 0 failures.
+- `sessionhub move ID blu --rex` from togh: done. Claude resumed in a new Rex
+  session and still knew a word from before the move.
+- `sessionhub move ID togh` from Rex: failed in `find clone`, because togh has
+  several clones of this repository. The session restarted in Rex on blu. A
+  completed move out of Rex is not tested.
+- `sessionhub start blu --rex` opened a new Rex session. `--rex=LABEL` opened a
+  tab in it.
+
+Known issues:
+
+- A start in a tab reports "started in a new Rex session".
+- One of two starts reported "link not seen"; the link was on the screen soon
+  after.
