@@ -580,7 +580,8 @@ run `loginctl enable-linger`. The unit logs to the journal: `journalctl
   one herdr's plugin started), it waits for the lock.
 - Every heartbeat, with or without herdr, the watcher sends
   `PUT /v1/machines/self/backends`: `herdr` when the socket answers, `rex`
-  when the `rex` command is on `PATH`.
+  when the Rex server answers. sessionhub never starts a Rex server: every
+  call passes `--autostart=false`.
 - Rex liveness, every heartbeat on a machine with `rex` and `machine` in the
   client config: for each of this machine's sessions with a Rex block that
   has not ended, `rex block call … process` says whether Claude runs there.
@@ -597,7 +598,15 @@ run `loginctl enable-linger`. The unit logs to the journal: `journalctl
   ends that Rex session with `rex session kill`.
 - Every Rex call runs the `rex` command (`internal/rex`): `block call` for
   `process`, `format`, and `write`, `new` and `run` to start Claude, `block
-  focus`, `block ls`, `ls`, and `session kill`.
+  focus`, `block ls`, `block close`, `ls`, and `session kill`.
+- In WSL without a Linux `rex`, that command is the Windows app's `rex.exe`,
+  from `PATH` or
+  `/mnt/c/Users/*/AppData/Local/Superlogical/Rex/bin`. Rex shows every WSL
+  program as `wsl.exe`, so Claude is looked for in `/proc`: a process named
+  `claude` with the block's `REX_BLOCK`, and no `HERDR_PANE_ID` or `TMUX`. Rex
+  passes on `REX_BLOCK` but not `REX_SESSION`, so the session is looked up from
+  the block. Claude starts through `wsl.exe` with the watcher's `PATH` and a
+  login shell that is not interactive.
 
 In a move, a source session in a Rex block is checked with `process` and the
 agent state the server holds (`idle` or `done`), and ended by typing `/exit`

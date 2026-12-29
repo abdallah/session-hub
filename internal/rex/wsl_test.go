@@ -106,7 +106,7 @@ func TestStartInWSL(t *testing.T) {
 	if err != nil || s != "session:new" || b != "block:new" {
 		t.Fatalf("New = %q, %q, %v", s, b, err)
 	}
-	want := "new label --json --shell=none -- wsl.exe -d Ubuntu-20.04 --cd /home/me/my app -e /usr/bin/zsh -lic exec claude --resume id-1\n"
+	want := "new label --json --shell=none -- wsl.exe -d Ubuntu-20.04 --cd /home/me/my app -e /usr/bin/env PATH=" + os.Getenv("PATH") + " /usr/bin/zsh -lc exec claude --resume id-1\n"
 	if !rextest.Called(t, state, want) {
 		t.Errorf("calls = %q, want %q", rextest.Read(t, state, "calls"), want)
 	}

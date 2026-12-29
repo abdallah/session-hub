@@ -42,12 +42,14 @@ sessionhub move <id> blu-win --rex=quiet-valley # PowerShell, new tab
   watcher's `PATH` has no Windows directories, so `LookPath` does not find it.
 - `REX_BLOCK` reaches WSL and `REX_SESSION` does not. `block call` without the
   session answers "not found", which sessionhub reads as a block that is gone.
-  `rex block inspect <block> --json` returns the session.
+  Every block lookup searches one session, so sessionhub asks each session for
+  its blocks.
 - Rex reports `wsl.exe` as the block's process. `/proc/<pid>/environ` of the
   Claude process in WSL has `REX_BLOCK`.
-- `wsl.exe -d <distro> --cd <dir> -e <shell> -lic '<command>'` works, also with
-  a space in the directory, and finds `claude` and `sessionhub`. Quotes inside
-  the command do not survive.
+- `wsl.exe -d <distro> --cd <dir> -e env PATH=<watcher's> <shell> -lc '<command>'`
+  works, also with a space in the directory. Quotes inside the command do not
+  survive. An interactive shell is unreliable: on `blu`, `.zshrc` stops partway
+  there and leaves `PATH` without Homebrew.
 
 ## Builder's calls
 

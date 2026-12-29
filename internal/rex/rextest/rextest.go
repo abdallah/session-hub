@@ -21,12 +21,13 @@ import (
 //     /remote-control is typed.
 //   - writes: the JSON argument of every write. Typing /exit makes noclaude,
 //     unless exit_ignored exists.
-//   - block ls lists no block once gone exists; ls lists session:new, which
+//   - block ls lists block:new in session:new, block:1 and block:run in
+//     session:1, and no block once gone exists; ls lists session:new, which
 //     sessionhub labelled, and session:1, which it did not.
 //   - nostart: new and run fail. norun: run fails, as with no session open. noclaude_after_start: Claude does not run in
 //     what they create; otherwise new and run remove gone and noclaude.
 //   - down: every command fails, as with no server. stale: block calls work
-//     only with session:1, the session block inspect names.
+//     only with session:1, which holds block:1.
 const script = `#!/bin/sh
 state="$FAKE_REX_STATE"
 printf '%s\n' "$*" >> "$state/calls"
@@ -59,11 +60,15 @@ case "$1 $2" in
   else
     echo '{"window_id":"window:run","block_ids":["block:run"]}'
   fi ;;
-"block ls") if [ -e "$state/gone" ]; then echo '{"blocks":[]}'; else echo '{"blocks":[{"block_id":"block:1"}]}'; fi ;;
+"block ls")
+  if [ -e "$state/gone" ]; then echo '{"blocks":[]}'; else
+    case "$4" in
+    session:new) echo '{"blocks":[{"block_id":"block:new"}]}' ;;
+    session:1) echo '{"blocks":[{"block_id":"block:1"},{"block_id":"block:run"}]}' ;;
+    *) echo '{"blocks":[]}' ;;
+    esac
+  fi ;;
 "ls --json") echo '{"sessions":[{"session_id":"session:new","label":"sessionhub: new in app"},{"session_id":"session:1","label":"mine"},{"session_id":"session:2","label":"twice"},{"session_id":"session:3","label":"twice"}]}' ;;
-"block inspect")
-  [ -e "$state/gone" ] && { echo "Error: block target \"$3\" not found" >&2; exit 3; }
-  case "$3" in block:new) echo '{"session_id":"session:new"}' ;; *) echo '{"session_id":"session:1"}' ;; esac ;;
 "block close") : > "$state/gone" ;;
 "block focus") [ -e "$state/gone" ] && { echo "Error: block not found" >&2; exit 3; }; exit 0 ;;
 "session kill") : > "$state/gone" ;;

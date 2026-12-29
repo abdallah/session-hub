@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,6 +72,11 @@ func Call(ctx context.Context, session, block, method string, args any) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	if session == "" {
+		if s, ok := holders.Load(block); ok {
+			session = s.(string)
+		}
+	}
 	if session != "" {
 		res, stderr, err := run(ctx, "block", "call", "-s", session, "-b", block, method, string(body))
 		if !missing(stderr) {
@@ -79,9 +86,6 @@ func Call(ctx context.Context, session, block, method string, args any) ([]byte,
 	found, err := sessionOf(ctx, block)
 	if err != nil {
 		return nil, err
-	}
-	if found == session {
-		return nil, ErrGone
 	}
 	res, stderr, err := run(ctx, "block", "call", "-s", found, "-b", block, method, string(body))
 	if missing(stderr) {
@@ -96,22 +100,51 @@ func missing(stderr string) bool {
 	return strings.Contains(stderr, " target ") && strings.Contains(stderr, "not found")
 }
 
-// sessionOf returns the session that holds block, or ErrGone.
+// holders remembers the session sessionOf found for each block.
+var holders sync.Map
+
+// sessionOf returns the session that holds block, or ErrGone. Rex looks for
+// a block in one session only, so this asks each.
 func sessionOf(ctx context.Context, block string) (string, error) {
-	res, stderr, err := run(ctx, "block", "inspect", block, "--json")
-	if missing(stderr) {
-		return "", ErrGone
-	}
+	all, err := sessions(ctx)
 	if err != nil {
 		return "", err
 	}
-	var out struct {
-		SessionID string `json:"session_id"`
+	for _, s := range all {
+		ids, stderr, err := blocks(ctx, s.ID)
+		if missing(stderr) {
+			continue // the session ended meanwhile
+		}
+		if err != nil {
+			return "", err
+		}
+		if slices.Contains(ids, block) {
+			holders.Store(block, s.ID)
+			return s.ID, nil
+		}
 	}
-	if json.Unmarshal(res, &out) != nil || out.SessionID == "" {
-		return "", errors.New("rex block inspect printed no session ID")
+	holders.Delete(block)
+	return "", ErrGone
+}
+
+// blocks lists the IDs of the session's blocks.
+func blocks(ctx context.Context, session string) (ids []string, stderr string, err error) {
+	res, stderr, err := run(ctx, "block", "ls", "-s", session, "--json")
+	if err != nil {
+		return nil, stderr, err
 	}
-	return out.SessionID, nil
+	var in struct {
+		Blocks *[]struct {
+			ID string `json:"block_id"`
+		}
+	}
+	if json.Unmarshal(res, &in) != nil || in.Blocks == nil {
+		return nil, "", errors.New("bad JSON from rex block ls")
+	}
+	for _, b := range *in.Blocks {
+		ids = append(ids, b.ID)
+	}
+	return ids, "", nil
 }
 
 // ClaudeRuns reports whether a process named claude runs in the block. Rex
@@ -318,9 +351,7 @@ const LabelPrefix = "sessionhub: "
 // Rex keeps a session whose command exited, empty. Any other session, and
 // any failure, changes nothing.
 func Reap(ctx context.Context, session string) {
-	res, _, err := run(ctx, "block", "ls", "-s", session, "--json")
-	var in struct{ Blocks *[]json.RawMessage }
-	if err != nil || json.Unmarshal(res, &in) != nil || in.Blocks == nil || len(*in.Blocks) != 0 {
+	if ids, _, err := blocks(ctx, session); err != nil || len(ids) != 0 {
 		return
 	}
 	all, err := sessions(ctx)

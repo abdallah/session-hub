@@ -167,7 +167,7 @@ func TestControlRex(t *testing.T) {
 			if tc.called != "" && !rextest.Called(t, state, tc.called) {
 				t.Errorf("calls %q, want %q", rextest.Read(t, state, "calls"), tc.called)
 			}
-			if tc.want != OutcomeResumed && tc.called == "" && tc.block != "block:new" && rextest.Called(t, state, "new ") && tc.name != "rex new fails: an error" {
+			if tc.want != OutcomeResumed && tc.called == "" && tc.block != "block:new" && rextest.Called(t, state, "=false new ") && tc.name != "rex new fails: an error" {
 				t.Errorf("started a Rex session: %q", rextest.Read(t, state, "calls"))
 			}
 		})
@@ -181,7 +181,7 @@ func TestControlRexMissingDir(t *testing.T) {
 	s.CWD = filepath.Join(t.TempDir(), "gone")
 	o := fastRex
 	o.Resume = true
-	if r := Control(context.Background(), s, o); r.Outcome != OutcomeNoDir || rextest.Called(t, state, "new ") {
+	if r := Control(context.Background(), s, o); r.Outcome != OutcomeNoDir || rextest.Called(t, state, "=false new ") {
 		t.Errorf("got %s, calls %q; want no_dir and no rex new", r.Outcome, rextest.Read(t, state, "calls"))
 	}
 }
@@ -191,7 +191,7 @@ func TestStartResumedRex(t *testing.T) {
 	s := rexSess("tower")
 	s.CWD = t.TempDir()
 	// Claude runs in the recorded block: no second copy.
-	if r := StartResumed(context.Background(), "", s, fastRex); r.Outcome != OutcomeRunning || r.RexBlock != "block:1" || rextest.Called(t, state, "new ") {
+	if r := StartResumed(context.Background(), "", s, fastRex); r.Outcome != OutcomeRunning || r.RexBlock != "block:1" || rextest.Called(t, state, "=false new ") {
 		t.Fatalf("running: %+v", r)
 	}
 	// A session with no backend on a machine with Rex only starts in Rex,
@@ -264,7 +264,7 @@ func TestStartNewRex(t *testing.T) {
 	t.Run("untrusted directory: nothing created", func(t *testing.T) {
 		state := rextest.Fake(t)
 		r := StartNew(context.Background(), sock, home, config, api.StartRequest{Dir: "~"}, fastRex)
-		if r.Outcome != OutcomeUntrusted || rextest.Called(t, state, "new ") {
+		if r.Outcome != OutcomeUntrusted || rextest.Called(t, state, "=false new ") {
 			t.Fatalf("got %s, calls %q", r.Outcome, rextest.Read(t, state, "calls"))
 		}
 	})
@@ -336,7 +336,7 @@ func TestResumeLocalRex(t *testing.T) {
 		}
 		// rex run failed another way than "no sessions": it may have made
 		// the tab, so no second start.
-		if rextest.Called(t, state, "new ") {
+		if rextest.Called(t, state, "=false new ") {
 			t.Errorf("fell back to rex new: %q", rextest.Read(t, state, "calls"))
 		}
 	})

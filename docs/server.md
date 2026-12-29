@@ -907,8 +907,8 @@ Each watcher registers its X25519 public key with
 `move_ready` when the machine has a key and its watcher polled in the last
 2 minutes.
 
-`POST /v1/sessions/{id}/move` `{"target": "tower"}` or `{"target": "cloud"}`
-answers `202` with the move, or `409` with the reason when a rule fails: the
+`POST /v1/sessions/{id}/move` `{"target": "tower"}` or `{"target": "cloud"}`,
+with an optional [`place`](#terminal-backends), answers `202` with the move, or `409` with the reason when a rule fails: the
 session has ended, has no herdr pane or Rex block, its agent is not `idle` or
 `done`, its machine's watcher is offline or has no key, it already has an
 open move, the target machine is unknown, the same machine, offline, has no
@@ -1007,11 +1007,17 @@ with neither takes no Remote Control request, attach, or move.
 
 Each watcher reports what its machine has with
 `PUT /v1/machines/self/backends` on every heartbeat: herdr when its socket
-answers, Rex when the `rex` command is installed. A machine that reported
+answers, Rex when its server answers. `GET /v1/machines` lists them as
+`backends`. A machine that reported
 neither takes no start and no move. A machine that never reported, which is
 a watcher from before this route, counts as herdr: it takes no Remote
 Control request for a session in a Rex block (`409`, "… does not report
 Rex; upgrade sessionhub there").
+
+A move and a start take an optional `place`: `rex` for a new Rex session, or
+`rex:SESSION` for a new tab in the open Rex session with that label or ID.
+Without it the machine picks: herdr first. `409` when the machine did not
+report Rex, `400` for any other value or with a `cloud` move.
 
 `messageable` is unchanged: a message reaches a herdr pane or a mod, not a
 Rex block.

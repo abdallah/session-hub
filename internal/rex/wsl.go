@@ -65,8 +65,10 @@ func claudeInWSL(block string) bool {
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // wslArgs are the rex arguments that run argv in dir in this WSL
-// distribution, through a login shell, so claude is on PATH. Quotes do not
-// survive the way through rex.exe and wsl.exe, so argv must be plain words.
+// distribution, through a login shell that starts from this process's PATH:
+// WSL gives a new process none of the user's own directories. The shell is
+// not interactive, as with Rex on Linux. Quotes do not survive the way
+// through rex.exe and wsl.exe, so argv must be plain words.
 func wslArgs(dir string, argv []string) ([]string, error) {
 	for _, a := range argv {
 		if !plainWord.MatchString(a) {
@@ -89,6 +91,7 @@ func wslArgs(dir string, argv []string) ([]string, error) {
 	if shell == "" {
 		shell = "/bin/sh"
 	}
-	return []string{"--shell=none", "--", "wsl.exe", "-d", distro, "--cd", dir, "-e", shell, "-lic",
+	return []string{"--shell=none", "--", "wsl.exe", "-d", distro, "--cd", dir,
+		"-e", "/usr/bin/env", "PATH=" + os.Getenv("PATH"), shell, "-lc",
 		"exec " + strings.Join(argv, " ")}, nil
 }

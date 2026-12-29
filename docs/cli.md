@@ -196,7 +196,7 @@ currently visible screen only (`pane.read` with source `visible`), never on
 scrollback, because ordinary output such as a `grep` of the fixtures can hold
 every string of it. All of these must hold within the last 12 non-blank visible
 lines: "Disconnect this session", then "Show QR code", a URL that matches the
-pattern, and the footer "Esc to continue" as the last line. When they do, `sessionhub`
+pattern, and the footer "Esc to continue" or "esc to close" as the last line. When they do, `sessionhub`
 prints "Remote Control is already on for session ..." and the URL, then closes
 the dialog with `pane.send_keys` `esc` (Continue is the default). It doesn't
 wait out the 10 s and exits 0.

@@ -92,7 +92,7 @@ const rcDialogTail = 12
 // the pane's visible screen, not scrollback: quoted output can hold every
 // string of the dialog. All of these must hold, in the last rcDialogTail
 // non-blank lines: "Disconnect this session", then "Show QR code", then the
-// footer "Esc to continue" as the last line, and a session URL that matches
+// footer "Esc to continue" ("esc to close" since Claude Code 2.1.358) as the last line, and a session URL that matches
 // the strict pattern.
 func visibleDialog(text string) (url string, ok bool) {
 	var lines []string
@@ -104,7 +104,10 @@ func visibleDialog(text string) (url string, ok bool) {
 	if len(lines) > rcDialogTail {
 		lines = lines[len(lines)-rcDialogTail:]
 	}
-	if len(lines) == 0 || !strings.Contains(lines[len(lines)-1], "Esc to continue") {
+	if len(lines) == 0 {
+		return "", false
+	}
+	if last := lines[len(lines)-1]; !strings.Contains(last, "Esc to continue") && !strings.Contains(last, "esc to close") {
 		return "", false
 	}
 	disc, qr := -1, -1
