@@ -105,7 +105,7 @@
 - [ ] **Step 2:** `install-watcher` on Windows stops the old watcher, writes the Run value `sessionhub` with `"<binary>" watch --detach`, and starts it. `uninstall-watcher` removes both. Comment: `shortcut: a crashed watcher stays down until the next sign-in or install-watcher; add a supervisor if that happens`.
 - [ ] **Step 3:** `join` on Windows runs `install-watcher` in place of the herdr step.
 - [ ] **Step 4:** `rex.start` resolves `claude` with `LookPath` on Windows, because the Rex server's `PATH` can be older than the user's.
-- [ ] **Step 5:** `make install-windows`, run from WSL: rename a running `sessionhub.exe` to `sessionhub.exe.old`, because Windows can't overwrite it, then copy the new one. Add `windows` to the release builds and correct the comment there that rules it out.
+- [ ] **Step 5:** `make install-windows`, run from WSL: rename a running `sessionhub.exe` to `sessionhub.exe.prev-<date>`, because Windows can't overwrite it, then copy the new one. Add `windows` to the release builds and correct the comment there that rules it out.
 - [ ] **Step 6:** Docs in the same commit.
 
 ### Task 5: Review, roll out, and check live

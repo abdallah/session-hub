@@ -64,9 +64,9 @@ func newEnv(t *testing.T) *env {
 	}
 	e.deps = Deps{
 		Stdout:        e.out,
-		InstallPlugin: rec("plugin"),
-		InstallHooks:  rec("hooks"),
-		InstallMCP:    rec("mcp"),
+		InstallPlugin: rec("plugin"), InstallWatcher: rec("watcher"),
+		InstallHooks: rec("hooks"),
+		InstallMCP:   rec("mcp"),
 		Status: func(context.Context, []string) error {
 			fmt.Fprintln(e.out, "STATUS-LINE")
 			return nil

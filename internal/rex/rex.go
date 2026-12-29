@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -261,6 +262,14 @@ func start(ctx context.Context, args []string, dir string, argv []string) (creat
 	} else {
 		if dir != "" {
 			args = append(args, "-c", dir)
+		}
+		if runtime.GOOS == "windows" {
+			// Rex's server can have an older PATH than this user, and a
+			// login shell there adds nothing.
+			args = append(args, "--shell=none")
+			if p, err := exec.LookPath(argv[0]); err == nil {
+				argv = append([]string{p}, argv[1:]...)
+			}
 		}
 		args = append(append(args, "--"), argv...)
 	}

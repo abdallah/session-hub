@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --always --dirty)
 # run `make deploy DEPLOY_HOST=myserver`.
 DEPLOY_HOST ?=
 
-.PHONY: build test test-windows lint install clean deploy
+.PHONY: build test test-windows lint install install-windows clean deploy
 
 build:
 	CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=$(VERSION)" -o bin/sessionhub ./cmd/sessionhub
@@ -26,6 +26,13 @@ lint:
 install: build
 	mkdir -p $(HOME)/.local/bin
 	install -m 0755 bin/sessionhub $(HOME)/.local/bin/sessionhub
+
+# install-windows installs sessionhub.exe on the Windows side of WSL. Windows
+# can't overwrite a running program but can rename it, so the old one stays
+# next to the new one under a dated name.
+install-windows:
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -X main.version=$(VERSION)" -o bin/sessionhub.exe ./cmd/sessionhub
+	@sh scripts/install-windows.sh
 
 clean:
 	rm -rf bin

@@ -59,10 +59,14 @@ func ensureWatcher(stateDir, exe string) (*os.Process, error) {
 	if err != nil || running {
 		return nil, err
 	}
-	return spawnWatcher(stateDir, exe)
+	return spawnWatcher(stateDir, exe, "plugin", "watch")
 }
 
-func spawnWatcher(stateDir, exe string) (*os.Process, error) {
+// spawnWatcher starts exe args in the background, logging to watcher.log.
+func spawnWatcher(stateDir, exe string, args ...string) (*os.Process, error) {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return nil, err
+	}
 	logPath := filepath.Join(stateDir, watcherLogFile)
 	if st, err := os.Stat(logPath); err == nil && st.Size() > maxWatcherLog {
 		os.Truncate(logPath, 0)
@@ -77,7 +81,7 @@ func spawnWatcher(stateDir, exe string) (*os.Process, error) {
 		return nil, err
 	}
 	defer devnull.Close()
-	cmd := exec.Command(exe, "plugin", "watch")
+	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, devnull, logf
 	cmd.SysProcAttr = detach.Attr()
 	cmd.Env = watcherEnv(os.Environ())

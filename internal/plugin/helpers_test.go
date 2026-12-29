@@ -46,6 +46,7 @@ func TestMain(m *testing.M) {
 		if err != nil || held {
 			os.Exit(0)
 		}
+		f.Truncate(0) // a PID from an earlier watcher can be longer
 		fmt.Fprintf(f, "%d\n", os.Getpid())
 		h, _ := os.OpenFile(filepath.Join(dir, "holders"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		fmt.Fprintf(h, "%d\n", os.Getpid())

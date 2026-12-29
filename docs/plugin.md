@@ -680,4 +680,5 @@ machine in a Rex block has its directory in the clone.
 - A move from a snapshot does not end a Claude left in a Rex block on the
   source: the session's row no longer names the block.
 - Messages reach a herdr pane or a mod, not a Rex block.
-- `sessionhub install-watcher` needs systemd.
+- `sessionhub install-watcher` needs systemd, or Windows: see
+  [windows.md](windows.md).

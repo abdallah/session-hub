@@ -4,6 +4,12 @@ The general upgrade steps and how to roll back are in
 [`self-hosting.md`](self-hosting.md#upgrade). This page lists the releases
 that need more than that. Newest first.
 
+## Upgrade to native Windows support
+
+Deploy the server first: an older one refuses `sessionhub start` with a Windows
+directory. The database doesn't change. To add a Windows PC, see
+[windows.md](windows.md).
+
 ## Upgrade to Rex in WSL
 
 This release moves the database to schema version 28, which adds `place` to

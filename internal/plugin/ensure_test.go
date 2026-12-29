@@ -125,7 +125,7 @@ func TestWatcherLogCap(t *testing.T) {
 	t.Setenv("SESSIONHUB_PLUGIN_TEST_HELPER", "exit")
 	path := filepath.Join(dir, watcherLogFile)
 	os.WriteFile(path, make([]byte, maxWatcherLog+1), 0o600)
-	p, err := spawnWatcher(dir, os.Args[0])
+	p, err := spawnWatcher(dir, os.Args[0], "watch")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestWatcherLogCap(t *testing.T) {
 		t.Errorf("log size %d after start, want 0", st.Size())
 	}
 	os.WriteFile(path, []byte("keep\n"), 0o600)
-	p, err = spawnWatcher(dir, os.Args[0])
+	p, err = spawnWatcher(dir, os.Args[0], "watch")
 	if err != nil {
 		t.Fatal(err)
 	}

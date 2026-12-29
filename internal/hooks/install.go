@@ -74,6 +74,8 @@ func parseOpts(name string, args []string) (installOpts, error) {
 	if !filepath.IsAbs(o.binary) {
 		return o, fmt.Errorf("%s: --binary must be an absolute path", name)
 	}
+	// Claude runs hooks in Git Bash or PowerShell; both take C:/x unquoted.
+	o.binary = filepath.ToSlash(o.binary)
 	return o, nil
 }
 

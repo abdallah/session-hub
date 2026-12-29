@@ -397,7 +397,7 @@ func TestMalformedFileIsNotModified(t *testing.T) {
 
 func TestParseOpts(t *testing.T) {
 	o, err := parseOpts("install-hooks", []string{"--settings", "/x/s.json", "--binary", ostest.Abs("/x/sessionhub")})
-	if err != nil || o.settings != "/x/s.json" || o.binary != ostest.Abs("/x/sessionhub") {
+	if err != nil || o.settings != "/x/s.json" || o.binary != filepath.ToSlash(ostest.Abs("/x/sessionhub")) {
 		t.Errorf("o = %+v, err = %v", o, err)
 	}
 	if _, err := parseOpts("install-hooks", []string{"--binary", "sessionhub"}); err == nil {

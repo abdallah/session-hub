@@ -36,8 +36,8 @@ commands:
   install-plugin                install the herdr plugin
   uninstall-plugin              remove the herdr plugin
   watch                         run the watcher without herdr (a Rex machine)
-  install-watcher               install the watcher as a systemd user unit
-  uninstall-watcher             remove the watcher unit
+  install-watcher               run the watcher in the background (systemd, or at sign-in on Windows)
+  uninstall-watcher             stop the watcher and undo install-watcher
   hook <event>                  Claude Code hook handler (always exits 0)
   install-hooks                 add sessionhub hooks to Claude Code settings
   uninstall-hooks               remove sessionhub hooks

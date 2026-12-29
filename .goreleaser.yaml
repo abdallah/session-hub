@@ -1,5 +1,4 @@
-# Release binaries for every tag v*: Linux and macOS. Windows is out: the
-# clients need Unix sockets, flock, and herdr.
+# Release binaries for every tag v*: Linux, macOS, and Windows (client only).
 version: 2
 
 builds:
@@ -11,7 +10,7 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.version={{.Version}}
-    goos: [linux, darwin]
+    goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
 
 archives:

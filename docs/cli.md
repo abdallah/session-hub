@@ -50,9 +50,9 @@ HTTP timeout from `docs/client.md`.
 | `sessionhub install-mod [--settings FILE] [--binary PATH]` | Install the sessionhub Claude Code mod. See below. |
 | `sessionhub uninstall-mod [--settings FILE]` | Remove the sessionhub Claude Code mod. |
 | `sessionhub mod <command>` | The calls the sessionhub Claude Code mod makes. Not meant to be run by hand. See below. |
-| `sessionhub watch` | Run the watcher as a plain process, for a machine without herdr (its sessions run in Rex). See [plugin.md](plugin.md), "Without herdr". |
-| `sessionhub install-watcher` | Write the systemd user unit `sessionhub-watcher.service`, which runs `sessionhub watch`, and enable and start it. |
-| `sessionhub uninstall-watcher` | Stop and disable that unit and remove its file. |
+| `sessionhub watch [--detach]` | Run the watcher as a plain process, for a machine without herdr (its sessions run in Rex). `--detach` starts it in the background and returns. See [plugin.md](plugin.md), "Without herdr". |
+| `sessionhub install-watcher` | Write the systemd user unit `sessionhub-watcher.service`, which runs `sessionhub watch`, and enable and start it. On Windows, start the watcher now and at each sign-in. |
+| `sessionhub uninstall-watcher` | Stop and disable that unit and remove its file. On Windows, stop the watcher and no longer start it at sign-in. |
 | `sessionhub plugin open-picker` | Runs `herdr plugin pane open --plugin sessionhub --entrypoint resume-picker --placement overlay --focus`, which runs `sessionhub resume --pick`. It uses `HERDR_BIN_PATH` when set. |
 | `sessionhub plugin open-inbox` | Runs `herdr plugin pane open --plugin sessionhub --entrypoint inbox --placement split --direction right --focus`, which runs `sessionhub inbox --watch` in a pane to the right. It uses `HERDR_BIN_PATH` when set. The pane opens in the herdr of the machine the command runs on, so run it in the herdr you are looking at; outside a herdr pane (for example over SSH), it prints a note saying where the pane opened. |
 

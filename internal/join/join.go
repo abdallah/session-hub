@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -37,9 +38,11 @@ var MinHerdr = [3]int{0, 9, 3}
 type Deps struct {
 	Stdout        io.Writer
 	InstallPlugin func(ctx context.Context, args []string) error
-	InstallHooks  func(ctx context.Context, args []string) error
-	InstallMCP    func(ctx context.Context, args []string) error
-	Status        func(ctx context.Context, args []string) error
+	// InstallWatcher takes InstallPlugin's place on Windows, which has no herdr.
+	InstallWatcher func(ctx context.Context, args []string) error
+	InstallHooks   func(ctx context.Context, args []string) error
+	InstallMCP     func(ctx context.Context, args []string) error
+	Status         func(ctx context.Context, args []string) error
 	// MachineAddLocal runs `sessionhub machine add` in-process and returns its stdout.
 	MachineAddLocal func(ctx context.Context, args []string) ([]byte, error)
 	// Hostname returns the local host name.
@@ -51,6 +54,7 @@ func DefaultDeps() Deps {
 	return Deps{
 		Stdout:          os.Stdout,
 		InstallPlugin:   plugin.RunInstall,
+		InstallWatcher:  plugin.RunInstallWatcher,
 		InstallHooks:    hooks.RunInstall,
 		InstallMCP:      mcp.RunInstall,
 		Status:          cli.RunStatus,
@@ -173,8 +177,11 @@ func RunWith(ctx context.Context, args []string, d Deps) error {
 		}
 	}
 
-	// herdr plugin.
+	// herdr plugin, or the watcher alone on Windows.
 	switch ver, err := herdrVersion(ctx); {
+	case runtime.GOOS == "windows":
+		fmt.Fprintln(out, "Installing the watcher.")
+		step("install-watcher", d.InstallWatcher(ctx, nil))
 	case errors.Is(err, exec.ErrNotFound):
 		fmt.Fprintln(out, "Skipped install-plugin: herdr is not on PATH.")
 	case err != nil:
