@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,18 @@ func skipIface(name string) bool {
 	return false
 }
 
+var notIface = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// ifaceName is name in the characters and length the server takes. Windows
+// has names such as "Local Area Connection* 2".
+func ifaceName(name string) string {
+	name = strings.Trim(notIface.ReplaceAllString(name, "-"), "-._")
+	if name == "" {
+		return "net"
+	}
+	return name[:min(len(name), 32)]
+}
+
 // Collect reads the machine's network facts. Failures leave fields empty.
 func Collect() api.MachineNet {
 	n := api.MachineNet{Addrs: []api.MachineAddr{}, SSHPorts: []int{}}
@@ -40,7 +53,7 @@ func Collect() api.MachineNet {
 		addrs, _ := ifc.Addrs()
 		for _, a := range addrs {
 			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLinkLocalUnicast() {
-				n.Addrs = append(n.Addrs, api.MachineAddr{Iface: ifc.Name, IP: ipn.IP.String()})
+				n.Addrs = append(n.Addrs, api.MachineAddr{Iface: ifaceName(ifc.Name), IP: ipn.IP.String()})
 			}
 		}
 	}

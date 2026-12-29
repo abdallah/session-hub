@@ -51,3 +51,17 @@ func TestCollect(t *testing.T) {
 		t.Errorf("Collect() = %+v", n)
 	}
 }
+
+// The server takes interface names like host names; Windows has others.
+func TestIfaceName(t *testing.T) {
+	for in, want := range map[string]string{
+		"eth0": "eth0", "br0.12": "br0.12", "Wi-Fi": "Wi-Fi",
+		"Local Area Connection* 2":                    "Local-Area-Connection-2",
+		"vEthernet (WSL (Hyper-V firewall)) extended": "vEthernet-WSL-Hyper-V-firewall-e",
+		"以太网": "net",
+	} {
+		if got := ifaceName(in); got != want {
+			t.Errorf("ifaceName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

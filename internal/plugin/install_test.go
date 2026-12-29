@@ -192,7 +192,7 @@ func TestInstallIdempotentAndUninstall(t *testing.T) {
 // links nothing.
 func TestInstallUsesInstalledBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("herdr has no Windows version")
+		t.Skip("sessionhub does not use herdr on Windows")
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -307,7 +307,7 @@ func TestInstallHerdrFailure(t *testing.T) {
 // `go test ./internal/plugin -run TestIndexManifest -update-index`.
 func TestIndexManifest(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("herdr has no Windows version")
+		t.Skip("sessionhub does not use herdr on Windows")
 	}
 	path := filepath.Join("..", "..", ManifestFile)
 	if *updateIndex {

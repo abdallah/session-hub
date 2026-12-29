@@ -75,7 +75,7 @@ func key(method string, params json.RawMessage) string {
 func New(t testing.TB, names ...string) *Server {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("herdr has no Windows version")
+		t.Skip("sessionhub does not use herdr on Windows")
 	}
 	dir := FixtureDir()
 	if len(names) == 0 {

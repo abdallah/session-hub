@@ -39,6 +39,10 @@ You need Claude Code, Git for Windows, and Rex. You don't need admin rights.
    git clone -c core.autocrlf=input <url> $HOME\Code\<name>
    ```
 
+   Then run `claude` there once and accept its question about trusting the
+   folder. A session moved to a folder that Claude doesn't trust waits at that
+   question, although the move reports `done`.
+
 To upgrade, repeat step 1, then run `sessionhub.exe install-watcher`. The
 installer keeps the previous binary next to the new one, as
 `sessionhub.exe.prev-<date>`.

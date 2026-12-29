@@ -28,5 +28,5 @@ func endProcess(pid int) error {
 	return p.Kill()
 }
 
-// statSocket finds nothing: herdr has no Windows version.
+// statSocket finds nothing: sessionhub does not use herdr on Windows.
 func statSocket(string) (socketID, error) { return socketID{}, os.ErrNotExist }
