@@ -33,8 +33,8 @@ func (f *fakeMoves) GetSession(context.Context, string) (api.SessionDetail, erro
 	return f.detail, f.getErr
 }
 
-func (f *fakeMoves) CreateMove(_ context.Context, id, target string) (api.Move, error) {
-	f.created = append(f.created, id+" "+target)
+func (f *fakeMoves) CreateMove(_ context.Context, id, target, place string) (api.Move, error) {
+	f.created = append(f.created, strings.TrimSpace(id+" "+target+" "+place))
 	if f.createErr != nil {
 		return api.Move{}, f.createErr
 	}
@@ -56,7 +56,7 @@ func runMove(t *testing.T, f *fakeMoves, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	clock := now
-	e := &env{moves: f, out: &out, now: func() time.Time { return clock }, pause: func(d time.Duration) { clock = clock.Add(d) }}
+	e := &env{moves: f, machines: rexMachines, out: &out, now: func() time.Time { return clock }, pause: func(d time.Duration) { clock = clock.Add(d) }}
 	err := e.move(context.Background(), args)
 	return out.String(), err
 }
@@ -194,7 +194,7 @@ func TestMoveInterrupted(t *testing.T) {
 	f := &fakeMoves{detail: session(), states: []api.Move{state(api.MovePacking, nil)}}
 	var out bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
-	e := &env{moves: f, out: &out, now: func() time.Time { return now }, pause: func(time.Duration) { cancel() }}
+	e := &env{moves: f, machines: rexMachines, out: &out, now: func() time.Time { return now }, pause: func(time.Duration) { cancel() }}
 	err := e.move(ctx, []string{"3f2a", "tower"})
 	var ee *ExitError
 	if !errors.As(err, &ee) || ee.Code != 130 {

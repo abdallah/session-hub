@@ -96,16 +96,22 @@ func (m *mover) rexLeft(ctx context.Context, session, block string) error {
 
 // stopRex is stopClaude for a Rex block. In a block that already ran
 // Claude, /exit must end it. A Rex session that StartResumed created is this
-// move's own: /exit is only a courtesy, the session is killed, and Claude
+// move's own: /exit is only a courtesy, the session is killed (in a session
+// that was open before, only the move's block is closed), and Claude
 // counts as stopped only once Rex no longer has the block, so a Claude that
 // Rex never showed stops too.
 func (m *mover) stopRex(ctx context.Context, id string, r resume.ControlResult) error {
 	err := m.endRex(ctx, r.RexSession, r.RexBlock)
 	if r.Outcome != resume.OutcomeRunning {
 		if err != nil {
-			m.log.Printf("move: %s: /exit in %s: %s; ending its Rex session", id, place(r), cleanErr(err))
+			m.log.Printf("move: %s: /exit in %s: %s; ending its Rex block", id, place(r), cleanErr(err))
 		}
-		rex.Kill(ctx, r.RexSession) // a failure shows as a block that stays
+		// A failure of either shows as a block that stays.
+		if r.RexShared {
+			rex.Close(ctx, r.RexSession, r.RexBlock)
+		} else {
+			rex.Kill(ctx, r.RexSession)
+		}
 		err = m.rexGone(ctx, r.RexSession, r.RexBlock)
 	}
 	if err != nil {

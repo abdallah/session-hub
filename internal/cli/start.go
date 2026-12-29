@@ -32,7 +32,7 @@ const (
 	startPoll = time.Second
 )
 
-const startUsage = `usage: sessionhub start <machine> [--dir DIR] [--trust] [-m "first prompt"]`
+const startUsage = `usage: sessionhub start <machine> [--dir DIR] [--trust] [--rex[=SESSION]] [-m "first prompt"]`
 
 // RunStart implements `sessionhub start`.
 func RunStart(ctx context.Context, args []string) error {
@@ -51,6 +51,8 @@ func (e *env) start(ctx context.Context, args []string) error {
 	dir := fs.String("dir", "", "directory to start in (default: this directory on this machine, ~ elsewhere)")
 	prompt := fs.String("m", "", "first prompt")
 	trust := fs.Bool("trust", false, "mark DIR, and only DIR, as trusted in Claude's config first")
+	var place placeFlag
+	fs.Var(&place, "rex", "start in Rex: a new session, or a new tab in SESSION")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("start: %w\n%s", err, startUsage)
 	}
@@ -77,7 +79,10 @@ func (e *env) start(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	req, err := e.starts.CreateStart(ctx, machine, api.StartIn{Dir: d, Prompt: *prompt, Trust: *trust})
+	if err := e.checkPlace(ctx, machine, place); err != nil {
+		return fmt.Errorf("start: %w", err)
+	}
+	req, err := e.starts.CreateStart(ctx, machine, api.StartIn{Dir: d, Prompt: *prompt, Trust: *trust, Place: string(place)})
 	if err != nil {
 		return fmt.Errorf("start: %s", errText(err))
 	}

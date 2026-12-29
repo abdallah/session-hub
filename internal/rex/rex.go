@@ -9,12 +9,18 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
-// callTimeout bounds one rex command.
-const callTimeout = 5 * time.Second
+// callTimeout bounds one rex command. startTimeout bounds one that creates a
+// terminal: giving up on it could leave a Claude nobody knows about.
+const (
+	callTimeout  = 5 * time.Second
+	startTimeout = 20 * time.Second
+)
 
 // submitPause is the pause between typed text and Enter: Claude reads text
 // and Enter that arrive together as one paste, and does not submit it.
@@ -23,18 +29,36 @@ const submitPause = 150 * time.Millisecond
 // ErrGone is a block call's answer once the session or block is gone.
 var ErrGone = errors.New("rex block not found")
 
-// Installed reports whether the rex command is on PATH.
+// Installed reports whether this machine has the rex command.
 func Installed() bool {
-	_, err := exec.LookPath("rex")
+	bin, _ := find()
+	return bin != ""
+}
+
+// Up reports whether Rex is installed and its server answers.
+func Up(ctx context.Context) bool {
+	if !Installed() {
+		return false
+	}
+	_, _, err := run(ctx, "ls", "--json")
 	return err == nil
 }
 
 // run runs rex with args and returns its stdout. On failure the error is
-// what rex printed to stderr, which is also returned.
+// what rex printed to stderr, which is also returned. It never starts a Rex
+// server.
 func run(ctx context.Context, args ...string) (out []byte, stderr string, err error) {
-	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	limit := callTimeout
+	if args[0] == "new" || args[0] == "run" {
+		limit = startTimeout
+	}
+	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, "rex", args...)
+	bin, _ := find()
+	if bin == "" {
+		return nil, "", errors.New("the rex command is not installed")
+	}
+	cmd := exec.CommandContext(cctx, bin, append([]string{"--autostart=false"}, args...)...)
 	var eb bytes.Buffer
 	cmd.Stderr = &eb
 	out, err = cmd.Output()
@@ -49,21 +73,91 @@ func run(ctx context.Context, args ...string) (out []byte, stderr string, err er
 }
 
 // Call runs `rex block call -s SESSION -b BLOCK METHOD ARGS` and returns its
-// JSON result. A session or block that is gone is ErrGone.
+// JSON result. A session that is "" or no longer holds the block is looked
+// up. A block that is gone is ErrGone.
 func Call(ctx context.Context, session, block, method string, args any) ([]byte, error) {
 	body, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
 	}
-	res, stderr, err := run(ctx, "block", "call", "-s", session, "-b", block, method, string(body))
-	if strings.Contains(stderr, "not found") {
+	if session == "" {
+		if s, ok := holders.Load(block); ok {
+			session = s.(string)
+		}
+	}
+	if session != "" {
+		res, stderr, err := run(ctx, "block", "call", "-s", session, "-b", block, method, string(body))
+		if !missing(stderr) {
+			return res, err
+		}
+	}
+	found, err := sessionOf(ctx, block)
+	if err != nil {
+		return nil, err
+	}
+	res, stderr, err := run(ctx, "block", "call", "-s", found, "-b", block, method, string(body))
+	if missing(stderr) {
 		return nil, ErrGone
 	}
 	return res, err
 }
 
+// missing reports whether stderr says the session or block does not exist,
+// and not that the server is away.
+func missing(stderr string) bool {
+	return strings.Contains(stderr, " target ") && strings.Contains(stderr, "not found")
+}
+
+// holders remembers the session sessionOf found for each block.
+var holders sync.Map
+
+// sessionOf returns the session that holds block, or ErrGone. Rex looks for
+// a block in one session only, so this asks each.
+func sessionOf(ctx context.Context, block string) (string, error) {
+	all, err := sessions(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range all {
+		ids, stderr, err := blocks(ctx, s.ID)
+		if missing(stderr) {
+			continue // the session ended meanwhile
+		}
+		if err != nil {
+			return "", err
+		}
+		if slices.Contains(ids, block) {
+			holders.Store(block, s.ID)
+			return s.ID, nil
+		}
+	}
+	holders.Delete(block)
+	return "", ErrGone
+}
+
+// blocks lists the IDs of the session's blocks.
+func blocks(ctx context.Context, session string) (ids []string, stderr string, err error) {
+	res, stderr, err := run(ctx, "block", "ls", "-s", session, "--json")
+	if err != nil {
+		return nil, stderr, err
+	}
+	var in struct {
+		Blocks *[]struct {
+			ID string `json:"block_id"`
+		}
+	}
+	if json.Unmarshal(res, &in) != nil || in.Blocks == nil {
+		return nil, "", errors.New("bad JSON from rex block ls")
+	}
+	for _, b := range *in.Blocks {
+		ids = append(ids, b.ID)
+	}
+	return ids, "", nil
+}
+
 // ClaudeRuns reports whether a process named claude runs in the block. Rex
-// reports process names, not the Claude session ID.
+// reports process names, not the Claude session ID. In WSL it reports only
+// wsl.exe, so Claude is looked up among the Linux processes.
 func ClaudeRuns(ctx context.Context, session, block string) (bool, error) {
 	res, err := Call(ctx, session, block, "process", map[string]any{})
 	if err != nil {
@@ -88,6 +182,9 @@ func ClaudeRuns(ctx context.Context, session, block string) (bool, error) {
 		if p.Name == "claude" || strings.Contains(p.Argv0, "claude") || strings.Contains(p.Script, "claude") {
 			return true, nil
 		}
+	}
+	if _, windows := find(); windows {
+		return claudeInWSL(block), nil
 	}
 	return false, nil
 }
@@ -151,9 +248,22 @@ func (c created) block() string {
 	return ""
 }
 
-// start runs a rex command that creates a terminal and returns what it made.
-func start(ctx context.Context, args ...string) (created, error) {
+// start runs a rex command that creates a terminal, with argv in dir in it,
+// and returns what it made.
+func start(ctx context.Context, args []string, dir string, argv []string) (created, error) {
 	var c created
+	if _, windows := find(); windows {
+		w, err := wslArgs(dir, argv)
+		if err != nil {
+			return c, err
+		}
+		args = append(args, w...)
+	} else {
+		if dir != "" {
+			args = append(args, "-c", dir)
+		}
+		args = append(append(args, "--"), argv...)
+	}
 	res, _, err := run(ctx, args...)
 	if err != nil {
 		return c, err
@@ -169,10 +279,7 @@ func start(ctx context.Context, args ...string) (created, error) {
 // focus. The block closes when argv exits.
 func New(ctx context.Context, label, dir string, argv []string) (session, block string, err error) {
 	args := []string{"new", label, "--json"}
-	if dir != "" {
-		args = append(args, "-c", dir)
-	}
-	c, err := start(ctx, append(append(args, "--"), argv...)...)
+	c, err := start(ctx, args, dir, argv)
 	if err == nil && c.SessionID == "" {
 		err = errors.New("rex new printed no session ID")
 	}
@@ -184,17 +291,65 @@ func New(ctx context.Context, label, dir string, argv []string) (session, block 
 // directory.
 func Run(ctx context.Context, dir string, argv []string) (block string, err error) {
 	args := []string{"run", "--json"}
-	if dir != "" {
-		args = append(args, "-c", dir)
-	}
-	c, err := start(ctx, append(append(args, "--"), argv...)...)
+	c, err := start(ctx, args, dir, argv)
 	return c.block(), err
 }
 
+// RunIn runs argv in dir in a new tab, without focus, of the session whose
+// label or ID is target, and returns that session's ID and the new block.
+func RunIn(ctx context.Context, target, dir string, argv []string) (session, block string, err error) {
+	all, err := sessions(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	n := 0
+	for _, s := range all {
+		if s.ID == target || s.Label == target {
+			session = s.ID
+			n++
+		}
+	}
+	switch {
+	case n == 0:
+		return "", "", fmt.Errorf("no Rex session is named %q", target)
+	case n > 1:
+		return "", "", fmt.Errorf("%d Rex sessions are named %q; use the session's ID", n, target)
+	}
+	c, err := start(ctx, []string{"run", "--json", "--focus=false", "-s", session}, dir, argv)
+	return session, c.block(), err
+}
+
 // Focus focuses the block in its session.
-func Focus(ctx context.Context, session, block string) error {
-	_, _, err := run(ctx, "block", "focus", "-s", session, "--", block)
+func Focus(ctx context.Context, block string) error {
+	session, err := sessionOf(ctx, block)
+	if err != nil {
+		return err
+	}
+	_, _, err = run(ctx, "block", "focus", "-s", session, "--", block)
 	return err
+}
+
+// Close ends the block and the program in it, and leaves its session.
+func Close(ctx context.Context, session, block string) error {
+	_, _, err := run(ctx, "block", "close", "-s", session, "--", block)
+	return err
+}
+
+type rexSession struct {
+	ID    string `json:"session_id"`
+	Label string
+}
+
+func sessions(ctx context.Context) ([]rexSession, error) {
+	res, _, err := run(ctx, "ls", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var all struct{ Sessions []rexSession }
+	if json.Unmarshal(res, &all) != nil {
+		return nil, errors.New("bad JSON from rex ls")
+	}
+	return all.Sessions, nil
 }
 
 // LabelPrefix starts the label of every session sessionhub creates.
@@ -204,22 +359,14 @@ const LabelPrefix = "sessionhub: "
 // Rex keeps a session whose command exited, empty. Any other session, and
 // any failure, changes nothing.
 func Reap(ctx context.Context, session string) {
-	res, _, err := run(ctx, "block", "ls", "-s", session, "--json")
-	var in struct{ Blocks *[]json.RawMessage }
-	if err != nil || json.Unmarshal(res, &in) != nil || in.Blocks == nil || len(*in.Blocks) != 0 {
+	if ids, _, err := blocks(ctx, session); err != nil || len(ids) != 0 {
 		return
 	}
-	res, _, err = run(ctx, "ls", "--json")
-	var all struct {
-		Sessions []struct {
-			ID    string `json:"session_id"`
-			Label string
-		}
-	}
-	if err != nil || json.Unmarshal(res, &all) != nil {
+	all, err := sessions(ctx)
+	if err != nil {
 		return
 	}
-	for _, s := range all.Sessions {
+	for _, s := range all {
 		if s.ID == session && strings.HasPrefix(s.Label, LabelPrefix) {
 			Kill(ctx, session)
 		}

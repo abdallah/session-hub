@@ -94,7 +94,7 @@ func StartNew(ctx context.Context, socket, home, claudeConfig string, req api.St
 	if r, ok := ensureTrusted(claudeConfig, dir, home, req.Trust); !ok {
 		return r
 	}
-	if backendFor(api.Session{}, socket) == api.BackendRex {
+	if o.Place != "" || backendFor(api.Session{}, socket) == api.BackendRex {
 		return startNewRex(ctx, dir, req, o)
 	}
 	h, err := herdr.Dial(socket)

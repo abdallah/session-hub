@@ -49,6 +49,8 @@ const (
 // "cloud".
 type MoveIn struct {
 	Target string `json:"target"`
+	// Place is where the session lands on the target; see ParsePlace.
+	Place string `json:"place,omitempty"`
 }
 
 // MoveKeyIn is the body of PUT /v1/machines/self/move-key: the machine's
@@ -72,6 +74,7 @@ type Move struct {
 	SessionID  string    `json:"session_id"`
 	Source     string    `json:"source"`
 	Target     string    `json:"target"`
+	Place      string    `json:"place,omitempty"` // see ParsePlace
 	State      string    `json:"state"`
 	Detail     string    `json:"detail,omitempty"`
 	CloudURL   string    `json:"cloud_url,omitempty"`
@@ -93,6 +96,7 @@ type MoveClaim struct {
 	ID      string `json:"id"`
 	Source  string `json:"source"`
 	Target  string `json:"target"`
+	Place   string `json:"place,omitempty"` // see ParsePlace
 	State   string `json:"state"`
 	PeerKey string `json:"peer_key,omitempty"`
 	Detail  string `json:"detail,omitempty"`

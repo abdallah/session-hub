@@ -32,6 +32,9 @@ func (f *fakeStarts) CreateStart(_ context.Context, machine string, in api.Start
 	if in.Trust {
 		c += "|trust"
 	}
+	if in.Place != "" {
+		c += "|" + in.Place
+	}
 	f.created = append(f.created, c)
 	if f.createErr != nil {
 		return api.StartRequest{}, f.createErr
@@ -52,7 +55,7 @@ func runStart(t *testing.T, f *fakeStarts, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	clock := now
-	e := &env{cfg: client.Config{Machine: "tower"}, starts: f, out: &out,
+	e := &env{cfg: client.Config{Machine: "tower"}, starts: f, machines: rexMachines, out: &out,
 		getwd: func() (string, error) { return "/home/me/Code/app", nil },
 		now:   func() time.Time { return clock }, pause: func(d time.Duration) { clock = clock.Add(d) }}
 	err := e.start(context.Background(), args)

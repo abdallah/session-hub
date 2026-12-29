@@ -23,9 +23,9 @@ var maxBundleDownload int64 = api.MaxSealedBundle
 
 // CreateMove asks the sessionhub to move session sessionID to target: a machine
 // name or api.MoveCloud.
-func (c *Client) CreateMove(ctx context.Context, sessionID, target string) (api.Move, error) {
+func (c *Client) CreateMove(ctx context.Context, sessionID, target, place string) (api.Move, error) {
 	var out api.Move
-	err := c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(sessionID)+"/move", api.MoveIn{Target: target}, &out)
+	err := c.do(ctx, http.MethodPost, "/v1/sessions/"+url.PathEscape(sessionID)+"/move", api.MoveIn{Target: target, Place: place}, &out)
 	return out, err
 }
 

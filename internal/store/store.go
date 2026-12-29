@@ -120,7 +120,7 @@ func (s *Store) Now() time.Time { return s.now().UTC() }
 // StaleAfter returns the configured staleness threshold.
 func (s *Store) StaleAfter() time.Duration { return s.staleAfter }
 
-const schemaVersion = 27
+const schemaVersion = 28
 
 const schemaV1 = `
 CREATE TABLE machines (
@@ -491,6 +491,13 @@ const schemaV19 = `
 ALTER TABLE permission_requests ADD COLUMN answers TEXT NOT NULL DEFAULT '';  -- an AskUserQuestion allow's answers as JSON, else ''
 `
 
+// schemaV28 records where a move or a start puts the session on its machine
+// (api.ParsePlace); empty is the machine's own choice.
+const schemaV28 = `
+ALTER TABLE moves ADD COLUMN place TEXT NOT NULL DEFAULT '';
+ALTER TABLE start_requests ADD COLUMN place TEXT NOT NULL DEFAULT '';
+`
+
 // schemaV27 adds when the user last wrote to a session, apart from automated
 // prompts. Old prompts all count as the user's, so no answered question
 // comes back.
@@ -776,6 +783,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if v < 27 {
 		if _, err := tx.ExecContext(ctx, schemaV27); err != nil {
 			return fmt.Errorf("migrate schema to v27: %w", err)
+		}
+	}
+	if v < 28 {
+		if _, err := tx.ExecContext(ctx, schemaV28); err != nil {
+			return fmt.Errorf("migrate schema to v28: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

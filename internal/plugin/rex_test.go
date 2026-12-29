@@ -21,6 +21,7 @@ import (
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/move"
 	"github.com/abdallah/session-hub/internal/resume"
+	"github.com/abdallah/session-hub/internal/rex"
 	"github.com/abdallah/session-hub/internal/rex/rextest"
 	"github.com/abdallah/session-hub/internal/store"
 )
@@ -114,6 +115,41 @@ func TestWatcherRexBeat(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("logs: %s", &logs)
+	}
+}
+
+// In WSL a Claude in tmux outlives its Rex tab: the session does not end
+// until that Claude does.
+func TestWatcherRexTabClosed(t *testing.T) {
+	state := rextest.FakeWSL(t)
+	old := rex.ProcRoot
+	rex.ProcRoot = t.TempDir()
+	t.Cleanup(func() { rex.ProcRoot = old })
+	p := filepath.Join(rex.ProcRoot, "7")
+	if err := os.Mkdir(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(p, "comm"), "claude\n", 0o644)
+	writeFile(t, filepath.Join(p, "environ"), "REX_BLOCK=block:1\x00TMUX=/tmp/x\x00", 0o644)
+	h := newLiveHub(t)
+	ctx := context.Background()
+	c, _ := h.clientFunc()()
+	if err := c.UpsertSession(ctx, rexUpsert(rexSID, "/home/user/proj", "idle")); err != nil {
+		t.Fatal(err)
+	}
+	w := newWatcher(client.NewQueue(t.TempDir()), nil, "default", h.clientFunc(), nil, log.New(io.Discard, "", 0))
+	w.machine = "tower"
+	w.backends = func() []string { return nil }
+	now := time.Now()
+	rextest.Set(t, state, "gone", "")
+	w.heartbeat(ctx, now)
+	if s, _ := h.st.GetSession(ctx, rexSID); s.Status == api.StatusEnded {
+		t.Fatal("ended while Claude runs in tmux")
+	}
+	os.RemoveAll(p)
+	w.heartbeat(ctx, now.Add(heartbeatInterval))
+	if s, _ := h.st.GetSession(ctx, rexSID); s.Status != api.StatusEnded {
+		t.Errorf("status %s once Claude left, want ended", s.Status)
 	}
 }
 
@@ -498,6 +534,8 @@ func TestStopRex(t *testing.T) {
 	started := resume.ControlResult{Outcome: resume.OutcomeResumed, RexSession: "session:new", RexBlock: "block:new"}
 	running := started
 	running.Outcome = resume.OutcomeRunning
+	shared := started
+	shared.RexShared = true
 	for _, c := range []struct {
 		name          string
 		r             resume.ControlResult
@@ -507,6 +545,7 @@ func TestStopRex(t *testing.T) {
 		{"its own session, /exit works: killed all the same", started, "", true, false},
 		{"its own session, /exit ignored: killed", started, "exit_ignored", true, false},
 		{"its own session, block already gone", started, "gone", true, false},
+		{"a tab in an open session: only the tab is closed", shared, "exit_ignored", false, false},
 		{"a block that already ran Claude, /exit works: not killed", running, "", false, false},
 		{"a block that already ran Claude, /exit ignored: an error, not killed", running, "exit_ignored", false, true},
 	} {
@@ -516,6 +555,9 @@ func TestStopRex(t *testing.T) {
 				rextest.Set(t, state, c.file, "")
 			}
 			err := newM().stopRex(context.Background(), "mv", c.r)
+			if c.r.RexShared && !rextest.Called(t, state, "block close -s session:new -- block:new") {
+				t.Errorf("the tab was not closed: %q", rextest.Read(t, state, "calls"))
+			}
 			if (err != nil) != c.wantE || rextest.Called(t, state, "session kill -- session:new") != c.killed {
 				t.Errorf("err %v, calls %q; want error %v, killed %v", err, rextest.Read(t, state, "calls"), c.wantE, c.killed)
 			}
@@ -544,5 +586,32 @@ func TestMoveInRefusesCloneInUseByRexSession(t *testing.T) {
 	mv := e.sessionhub.move(t, in.Move.ID)
 	if want := "check clone: " + tt.clone + " is in use by session " + other + " in a Rex block"; mv.State != api.MoveFailed || mv.Detail != want {
 		t.Fatalf("move %+v, want failed with %q (logs:\n%s)", mv, want, e.logs)
+	}
+}
+
+// A move's place wins over herdr, which runs on the target too.
+func TestMoveInPlace(t *testing.T) {
+	for _, c := range []struct{ place, call, session, block string }{
+		{"rex", "--json -c ", "session:new", "block:new"},
+		{"rex:mine", "run --json --focus=false -s session:1 -c ", "session:1", "block:run"},
+	} {
+		t.Run(c.place, func(t *testing.T) {
+			state := rextest.Fake(t)
+			e := newMoveEnv(t, "idle")
+			tt := newTargetEnv(t, e)
+			in := e.packed(t)
+			in.Move.Place = c.place
+			tt.mover.handle(context.Background(), e.sessionhub.client(t, e.sessionhub.bluebox), in)
+			if mv := e.sessionhub.move(t, in.Move.ID); mv.State != api.MoveDone {
+				t.Fatalf("move %+v (logs:\n%s)", mv, e.logs)
+			}
+			if want := c.call + tt.clone + " -- claude --resume " + moveSID + "\n"; !rextest.Called(t, state, want) {
+				t.Errorf("calls %q, want %q", rextest.Read(t, state, "calls"), want)
+			}
+			s, _ := e.sessionhub.st.GetSession(context.Background(), moveSID)
+			if started, _ := tt.herdr.state(); started || s.RexSession != c.session || s.RexBlock != c.block {
+				t.Errorf("herdr started %v, row %q %q", started, s.RexSession, s.RexBlock)
+			}
+		})
 	}
 }

@@ -28,6 +28,9 @@ func ValidStartID(id string) bool { return startIDRE.MatchString(id) }
 // directory must look absolute (/... or ~/...); the machine's watcher checks
 // that it exists and is inside its home directory.
 func checkStartIn(in api.StartIn) error {
+	if _, _, err := api.ParsePlace(in.Place); err != nil {
+		return invalidf("%v", err)
+	}
 	dir := in.Dir
 	if dir == "" {
 		return invalidf("dir is empty")
@@ -54,7 +57,7 @@ func checkStartIn(in api.StartIn) error {
 
 // startSelect reads a start request and the name of its machine.
 const startSelect = `SELECT r.id, m.name, r.dir, r.prompt, r.trust, r.state, r.requested_by, r.created_at, r.expires_at,
-	r.claimed_at, r.finished_at, r.url, r.detail
+	r.claimed_at, r.finished_at, r.url, r.detail, r.place
 FROM start_requests r JOIN machines m ON m.id = r.machine_id`
 
 func scanStart(sc scanner) (api.StartRequest, error) {
@@ -62,7 +65,7 @@ func scanStart(sc scanner) (api.StartRequest, error) {
 	var created, expires string
 	var claimed, finished sql.NullString
 	if err := sc.Scan(&r.ID, &r.Machine, &r.Dir, &r.Prompt, &r.Trust, &r.State, &r.RequestedBy, &created, &expires,
-		&claimed, &finished, &r.URL, &r.Detail); err != nil {
+		&claimed, &finished, &r.URL, &r.Detail, &r.Place); err != nil {
 		return api.StartRequest{}, err
 	}
 	var err error
@@ -140,7 +143,7 @@ func createStartTx(ctx context.Context, tx *sql.Tx, machine string, in api.Start
 		return api.StartRequest{}, fmt.Errorf("%w: the sessionhub watcher on machine %q is offline (no poll in the last %s)",
 			ErrNotControllable, machine, ControlPollWindow)
 	}
-	if err := noBackend(machine, backends); err != nil {
+	if err := noBackend(machine, backends, in.Place); err != nil {
 		return api.StartRequest{}, err
 	}
 	var pending int
@@ -155,11 +158,11 @@ func createStartTx(ctx context.Context, tx *sql.Tx, machine string, in api.Start
 	if err != nil {
 		return api.StartRequest{}, err
 	}
-	r := api.StartRequest{ID: id, Machine: machine, Dir: in.Dir, Prompt: in.Prompt, Trust: in.Trust, State: api.ControlPending,
+	r := api.StartRequest{ID: id, Machine: machine, Dir: in.Dir, Prompt: in.Prompt, Trust: in.Trust, Place: in.Place, State: api.ControlPending,
 		RequestedBy: by, CreatedAt: now, ExpiresAt: now.Add(ControlTTL)}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO start_requests (id, machine_id, dir, prompt, trust, state, requested_by,
-		created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, machineID, r.Dir, r.Prompt, r.Trust, r.State, r.RequestedBy, nowS, formatTS(r.ExpiresAt)); err != nil {
+		created_at, expires_at, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, machineID, r.Dir, r.Prompt, r.Trust, r.State, r.RequestedBy, nowS, formatTS(r.ExpiresAt), r.Place); err != nil {
 		return api.StartRequest{}, err
 	}
 	return r, nil

@@ -737,7 +737,9 @@ func (m *mover) moveIn(ctx context.Context, cl *client.Client, claim api.Control
 		return
 	}
 	s := api.Session{ID: man.SessionID, CWD: cwd, Title: claim.Session.Title}
-	r := resume.StartResumed(ctx, m.socket, s, m.start)
+	start := m.start
+	start.Place = mv.Place
+	r := resume.StartResumed(ctx, m.socket, s, start)
 	if r.Outcome != resume.OutcomeResumed {
 		why := string(r.Outcome)
 		if r.Err != nil {

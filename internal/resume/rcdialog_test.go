@@ -159,3 +159,16 @@ func TestRemoteControlAlreadyOnDialog(t *testing.T) {
 		}
 	})
 }
+
+// The dialog as Claude Code 2.1.358 draws it.
+func TestVisibleDialogCloseFooter(t *testing.T) {
+	screen := "  Remote Control\n  This session is available in the Claude mobile app and at\n  " + rcURL + ".\n" +
+		"    Disconnect this session\n    Show QR code   Scan with your phone to open this session\n  ❯ Continue\n" +
+		"  ↑/↓ to navigate · enter to select · esc to close\n"
+	if u, ok := visibleDialog(screen); !ok || u != rcURL {
+		t.Errorf("visibleDialog = %q, %v; want %q", u, ok, rcURL)
+	}
+	if _, ok := visibleDialog(screen + "❯ \n"); ok {
+		t.Error("a quoted dialog above the prompt counted as open")
+	}
+}

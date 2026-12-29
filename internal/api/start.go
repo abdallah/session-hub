@@ -26,6 +26,8 @@ type StartIn struct {
 	// starting. Without it, a directory Claude doesn't trust fails the
 	// request.
 	Trust bool `json:"trust,omitempty"`
+	// Place is where the session starts on that machine; see ParsePlace.
+	Place string `json:"place,omitempty"`
 }
 
 // StartRequest is a request to start a new Claude session on a machine,
@@ -37,6 +39,7 @@ type StartRequest struct {
 	Dir         string     `json:"dir"`
 	Prompt      string     `json:"prompt,omitempty"`
 	Trust       bool       `json:"trust,omitempty"`
+	Place       string     `json:"place,omitempty"` // see ParsePlace
 	State       string     `json:"state"`
 	RequestedBy string     `json:"requested_by"`
 	CreatedAt   time.Time  `json:"created_at"`

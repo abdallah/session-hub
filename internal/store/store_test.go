@@ -33,7 +33,7 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 		{"journal_mode", "wal"},
 		{"busy_timeout", "5000"},
 		{"foreign_keys", "1"},
-		{"user_version", "27"},
+		{"user_version", "28"},
 	}
 	for _, c := range checks {
 		var got string
@@ -65,7 +65,7 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 	}
 	want := map[string]string{
 		"machines":            "backends herdr_host id last_poll last_seen move_key name net ssh_host token_hash",
-		"moves":               "bundle_size cloud_url created_at detail id requested_by seal_id session_id snapshot_at source_closed_at source_machine_id state target target_machine_id updated_at",
+		"moves":               "bundle_size cloud_url created_at detail id place requested_by seal_id session_id snapshot_at source_closed_at source_machine_id state target target_machine_id updated_at",
 		"snapshots":           "id recipient_machine_id session_id size source_machine_id taken_at",
 		"sessions":            "agent agent_state blocked_at blocked_on context_percent cwd ended_at first_prompt git_branch git_repo herdr_pane herdr_session herdr_workspace id last_prompt last_prompt_at last_seen_at last_user_prompt_at live_cost_usd machine_id mod_seen_at rc_at rc_url rex_block rex_session started_at state_ts title title_source turn_ended_at usage_at",
 		"events":              "id kind payload_json session_id source ts",
@@ -79,7 +79,7 @@ func TestOpenPragmasAndSchema(t *testing.T) {
 		"messages":            "created_at detail id limit_key machine_id offered_at sender session_id state text updated_at",
 		"permission_requests": "answers created_at decided_at decided_by decision expires_at id machine_id polled_at reason session_id state tool_input tool_name truncated updated_at",
 		"web_sessions":        "created_at expires_at id last_used_at machine_id name session_id token_hash",
-		"start_requests":      "claimed_at created_at detail dir expires_at finished_at id machine_id prompt requested_by state trust url",
+		"start_requests":      "claimed_at created_at detail dir expires_at finished_at id machine_id place prompt requested_by state trust url",
 	}
 	for table, w := range want {
 		if got := strings.Join(cols[table], " "); got != w {

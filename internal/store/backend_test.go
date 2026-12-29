@@ -89,7 +89,7 @@ func TestBackendsRefuseStartAndMove(t *testing.T) {
 	if _, err := e.s.CreateStart(ctx, "bluebox", in, "web:phone"); !errors.Is(err, ErrNotControllable) || !strings.Contains(err.Error(), want) {
 		t.Errorf("start on a machine with no backend: %v", err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower"); !errors.Is(err, ErrNotControllable) || !strings.Contains(err.Error(), want) {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower"); !errors.Is(err, ErrNotControllable) || !strings.Contains(err.Error(), want) {
 		t.Errorf("move to a machine with no backend: %v", err)
 	}
 	// One that reported Rex takes both, from a source session in a Rex block.
@@ -105,7 +105,7 @@ func TestBackendsRefuseStartAndMove(t *testing.T) {
 	if _, err := e.s.UpsertSession(ctx, e.tower.ID, api.SessionUpsert{ID: moveSID, Source: api.SourceHooks, RexSession: "session:1", RexBlock: "block:1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "machine:tower"); err != nil {
+	if _, err := e.s.CreateMove(ctx, moveSID, "bluebox", "", "machine:tower"); err != nil {
 		t.Errorf("move of a Rex session to a Rex machine: %v", err)
 	}
 }
@@ -126,7 +126,8 @@ func TestMigrateV21ToV22(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"ALTER TABLE sessions DROP COLUMN last_user_prompt_at", "DROP TABLE calendar_mirrors", "DROP TABLE calendar_accounts", "DROP TABLE calendar_links", "DROP TABLE schedules", "ALTER TABLE machines DROP COLUMN net", "ALTER TABLE machines DROP COLUMN backends"} {
+	for _, q := range []string{"ALTER TABLE moves DROP COLUMN place", "ALTER TABLE start_requests DROP COLUMN place",
+		"ALTER TABLE sessions DROP COLUMN last_user_prompt_at", "DROP TABLE calendar_mirrors", "DROP TABLE calendar_accounts", "DROP TABLE calendar_links", "DROP TABLE schedules", "ALTER TABLE machines DROP COLUMN net", "ALTER TABLE machines DROP COLUMN backends"} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +151,7 @@ func TestMigrateV21ToV22(t *testing.T) {
 	if err := s2.db.QueryRow(`SELECT backends FROM machines WHERE id = ?`, m.ID).Scan(&v); err != nil || v != "" {
 		t.Fatalf("backends after migration = %q, %v; want empty", v, err)
 	}
-	if err := noBackend("tower", v); err != nil {
+	if err := noBackend("tower", v, ""); err != nil {
 		t.Errorf("a machine that never reported is refused: %v", err)
 	}
 }

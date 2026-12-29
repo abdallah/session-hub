@@ -386,7 +386,7 @@ func (e *moveEnv) onGitHub(t *testing.T) {
 // startMove opens a move of the session to target and returns tower's claim.
 func (e *moveEnv) startMove(t *testing.T, target string) api.ControlClaim {
 	t.Helper()
-	if _, err := e.sessionhub.st.CreateMove(context.Background(), moveSID, target, "machine:tower"); err != nil {
+	if _, err := e.sessionhub.st.CreateMove(context.Background(), moveSID, target, "", "machine:tower"); err != nil {
 		t.Fatal(err)
 	}
 	return e.sessionhub.claim(t, e.sessionhub.tower)

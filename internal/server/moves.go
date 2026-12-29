@@ -144,7 +144,7 @@ func (s *Server) postMove(w http.ResponseWriter, r *http.Request, p principal) {
 		return
 	}
 	s.sweepMoves(r.Context())
-	mv, err := s.store.CreateMove(r.Context(), id, strings.TrimSpace(in.Target), decider(p))
+	mv, err := s.store.CreateMove(r.Context(), id, strings.TrimSpace(in.Target), in.Place, decider(p))
 	if err != nil {
 		s.storeError(w, err)
 		return

@@ -161,7 +161,7 @@ func startRunner(socket string, every, wait time.Duration) func(ctx context.Cont
 		}
 		home, _ := os.UserHomeDir()
 		return startResultFor(req.Machine, resume.StartNew(ctx, socket, home, claudetrust.Path(os.Getenv, home), req,
-			resume.ControlOptions{Socket: socket, PollEvery: every, PollFor: wait}))
+			resume.ControlOptions{Socket: socket, PollEvery: every, PollFor: wait, Place: req.Place}))
 	}
 }
 

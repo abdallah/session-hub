@@ -53,6 +53,9 @@ type ControlOptions struct {
 	// Claude runs there and reports no other session, and otherwise, when no
 	// pane runs the session, returns OutcomeJustResumed.
 	KnownPane string
+	// Place is where StartResumed and StartNew start Claude; see
+	// api.ParsePlace.
+	Place string
 }
 
 // ControlResult is what Control did.
@@ -65,6 +68,9 @@ type ControlResult struct {
 	// RexSession and RexBlock name the Rex block that got /remote-control or
 	// that Control started Claude in. "" in herdr.
 	RexSession, RexBlock string
+	// RexShared is true when RexSession was open before and only RexBlock
+	// is sessionhub's.
+	RexShared bool
 	// Workspace is the workspace Control created, if it created one.
 	Workspace string
 	// DialogLeftOpen is "" when Control closed the already-on dialog (or it
@@ -351,7 +357,7 @@ func StartResumed(ctx context.Context, socket string, s api.Session, o ControlOp
 	if !validID(s.ID) {
 		return failure(fmt.Errorf("refusing session ID %q: expected letters, digits, and hyphens, not starting with a hyphen", s.ID))
 	}
-	if backendFor(s, socket) == api.BackendRex {
+	if o.Place != "" || backendFor(s, socket) == api.BackendRex {
 		return startResumedRex(ctx, s, o)
 	}
 	if s.HerdrPane != "" && !validPaneID.MatchString(s.HerdrPane) {

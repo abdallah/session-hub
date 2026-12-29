@@ -24,7 +24,7 @@ func TestMoveCallsRequestShape(t *testing.T) {
 		call                     func() error
 	}{
 		{"create", "POST", "/v1/sessions/s1/move", `{"target":"tower"}`,
-			func() error { _, err := c.CreateMove(ctx, "s1", "tower"); return err }},
+			func() error { _, err := c.CreateMove(ctx, "s1", "tower", ""); return err }},
 		{"get", "GET", "/v1/moves/mv_x", "", func() error { _, err := c.GetMove(ctx, "mv_x"); return err }},
 		{"key", "PUT", "/v1/machines/self/move-key", `{"public_key":"k"}`, func() error { return c.PutMoveKey(ctx, "k") }},
 		{"result", "POST", "/v1/moves/mv_x/result", `{"state":"failed","detail":"check pane: busy"}`,
