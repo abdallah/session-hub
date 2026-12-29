@@ -112,6 +112,11 @@ func RunWith(ctx context.Context, args []string, d Deps) error {
 	if err != nil {
 		return err
 	}
+	if o.name == "" && runtime.GOOS == "windows" {
+		// WSL has the same host name, and joining under a taken name replaces
+		// that machine's token.
+		return errors.New("join: pass --name with a name that no other machine uses, WSL included")
+	}
 	if o.name == "" {
 		h, err := d.Hostname()
 		if err != nil {

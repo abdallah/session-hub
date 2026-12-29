@@ -9,12 +9,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/ostest"
+	"github.com/abdallah/session-hub/internal/paths"
 	"github.com/abdallah/session-hub/internal/store"
 )
 
@@ -79,6 +81,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) script(name, body string) {
 	e.t.Helper()
+	ostest.NeedsSh(e.t)
 	if err := os.WriteFile(filepath.Join(e.bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
@@ -335,7 +338,11 @@ func TestLocalShortcutAndIdempotence(t *testing.T) {
 	if ms, _ = st.ListMachines(context.Background()); len(ms) != 1 {
 		t.Errorf("machines after rejoin = %d, want 1", len(ms))
 	}
-	if got := strings.Join(e.calls, ","); got != "hooks" {
+	want := "hooks"
+	if runtime.GOOS == "windows" {
+		want = "watcher,hooks"
+	}
+	if got := strings.Join(e.calls, ","); got != want {
 		t.Errorf("installers on rejoin = %q", got)
 	}
 }
@@ -386,5 +393,20 @@ func TestSnippetIsPrintedInFullAndMatchesDocs(t *testing.T) {
 	}
 	if strings.Count(buf.String(), "--- begin CLAUDE.md snippet ---") != 1 || strings.Count(buf.String(), "--- end CLAUDE.md snippet ---") != 1 {
 		t.Errorf("snippet markers missing or repeated:\n%s", buf.String())
+	}
+}
+
+// On Windows the default name, the host name, is often taken by the WSL side,
+// and joining under a taken name replaces that machine's token.
+func TestNameRequiredOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	e := newEnv(t)
+	if err := e.run("tower"); err == nil || !strings.Contains(err.Error(), "--name") {
+		t.Errorf("join without --name: %v", err)
+	}
+	if _, err := os.Stat(paths.ClientConfig()); err == nil {
+		t.Error("wrote a client config")
 	}
 }

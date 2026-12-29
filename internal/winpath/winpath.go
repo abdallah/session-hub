@@ -5,6 +5,7 @@ package winpath
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -37,6 +38,10 @@ func init() {
 	}
 }
 
+// gitShort matches the short names that NTFS can give .git, as Git's own
+// check does: a file under one would land in the repository's hooks.
+var gitShort = regexp.MustCompile(`(?i)^git~[0-9]+$`)
+
 // CheckNames fails on a slash-separated file name that Windows can't store as
 // it is, and on two names that would be one file there. NTFS stores a:b as a
 // hidden stream of a, without an error.
@@ -46,7 +51,7 @@ func CheckNames(names []string) error {
 		for _, part := range strings.Split(n, "/") {
 			base, _, _ := strings.Cut(strings.ToLower(part), ".")
 			if strings.ContainsAny(part, `<>:"|?*\`) || strings.ContainsFunc(part, func(r rune) bool { return r < ' ' }) ||
-				strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || reserved[strings.TrimRight(base, " ")] {
+				strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || gitShort.MatchString(part) || reserved[strings.TrimRight(base, " ")] {
 				return fmt.Errorf("Windows can't store a file named %q; rename it first", n)
 			}
 		}

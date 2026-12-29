@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/abdallah/session-hub/internal/cli/termtext"
+	"github.com/abdallah/session-hub/internal/winpath"
 )
 
 // Git time limits: local commands, and push or fetch.
@@ -155,6 +156,11 @@ func ReadRepo(ctx context.Context, cwd string, roots []string) (Repo, error) {
 	if r.Head, err = git(ctx, root, "rev-parse", "--verify", "-q", "HEAD"); err != nil || r.Head == "" {
 		return Repo{}, errors.New("the branch has no commits yet")
 	}
+	if runtime.GOOS == "windows" {
+		if err := checkTracked(ctx, root, r.Head); err != nil {
+			return Repo{}, err
+		}
+	}
 	if r.RelPath, err = relUnder(root, cwd); err != nil {
 		return Repo{}, err
 	}
@@ -175,6 +181,17 @@ func CheckLineEndings(ctx context.Context, root string) error {
 		return nil
 	}
 	return fmt.Errorf("Git converts line endings in %s, which could change moved files; clone it again with: git clone -c core.autocrlf=input <url>", root)
+}
+
+// checkTracked fails when commit rev holds a file that Windows can't check
+// out as it is. Of two names that differ only in case, Git writes both to one
+// file, and the next move would carry that as a change.
+func checkTracked(ctx context.Context, root, rev string) error {
+	out, err := gitRaw(ctx, root, gitOpts{}, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev)
+	if err != nil {
+		return err
+	}
+	return winpath.CheckNames(strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"))
 }
 
 // relUnder is dir relative to root, slash-separated, "" for root itself,

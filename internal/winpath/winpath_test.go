@@ -26,10 +26,10 @@ func TestNative(t *testing.T) {
 }
 
 func TestCheckNames(t *testing.T) {
-	if err := CheckNames([]string{".env", "a b.txt", "ünï.md", "sub/x.go", "console.log", "com10.txt", "Makefile", "sub/Makefile"}); err != nil {
+	if err := CheckNames([]string{".env", "a b.txt", "ünï.md", "sub/x.go", "console.log", "com10.txt", "git~x", "a~1", "Makefile", "sub/Makefile"}); err != nil {
 		t.Errorf("good names: %v", err)
 	}
-	for _, n := range []string{"a:b", "a?", "a*", `a\b`, `a"b`, "a|b", "<a", "aux", "AUX.txt", "sub/nul", "com1.log", "LPT9", "dir./x", "x ", "x.", "a\x01"} {
+	for _, n := range []string{"a:b", "a?", "a*", `a\b`, `a"b`, "a|b", "<a", "aux", "AUX.txt", "sub/nul", "com1.log", "LPT9", "dir./x", "x ", "x.", "a\x01", "GIT~1/hooks/x", "sub/git~2"} {
 		if err := CheckNames([]string{"ok.txt", n}); err == nil {
 			t.Errorf("%q accepted", n)
 		}

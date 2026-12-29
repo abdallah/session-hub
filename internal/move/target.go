@@ -224,6 +224,11 @@ func PrepareClone(ctx context.Context, root, branch, head string, commits []byte
 	if _, err := git(ctx, root, "cat-file", "-e", head+"^{commit}"); err != nil {
 		return nil, fmt.Errorf("commit %.12s is not on origin; push it from the source machine", head)
 	}
+	if runtime.GOOS == "windows" {
+		if err := checkTracked(ctx, root, head); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case c.oldTip != "":
 		_, err = git(ctx, root, "checkout", "-q", branch)

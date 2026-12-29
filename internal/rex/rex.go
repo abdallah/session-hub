@@ -260,18 +260,7 @@ func start(ctx context.Context, args []string, dir string, argv []string) (creat
 		}
 		args = append(args, w...)
 	} else {
-		if dir != "" {
-			args = append(args, "-c", dir)
-		}
-		if runtime.GOOS == "windows" {
-			// Rex's server can have an older PATH than this user, and a
-			// login shell there adds nothing.
-			args = append(args, "--shell=none")
-			if p, err := exec.LookPath(argv[0]); err == nil {
-				argv = append([]string{p}, argv[1:]...)
-			}
-		}
-		args = append(append(args, "--"), argv...)
+		args = append(args, nativeArgs(runtime.GOOS, dir, argv)...)
 	}
 	res, _, err := run(ctx, args...)
 	if err != nil {
@@ -281,6 +270,23 @@ func start(ctx context.Context, args []string, dir string, argv []string) (creat
 		return c, fmt.Errorf("rex %s printed no block ID", args[0])
 	}
 	return c, nil
+}
+
+// nativeArgs are the arguments that run argv in dir on this system, goos.
+func nativeArgs(goos, dir string, argv []string) []string {
+	var args []string
+	if dir != "" {
+		args = append(args, "-c", dir)
+	}
+	if goos == "windows" {
+		// Rex's server can have an older PATH than this user, and a login
+		// shell there adds nothing.
+		args = append(args, "--shell=none")
+		if p, err := exec.LookPath(argv[0]); err == nil {
+			argv = append([]string{p}, argv[1:]...)
+		}
+	}
+	return append(append(args, "--"), argv...)
 }
 
 // New runs argv in a new session labelled label, in dir ("" is Rex's
