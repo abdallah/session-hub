@@ -72,6 +72,9 @@ A move can still lose two things on its way through Windows:
 
 - The watcher starts at sign-in, not at boot. If it crashes, it stays down
   until the next sign-in or `sessionhub.exe install-watcher`.
+- The Claude Code mod isn't tested on native Windows.
+- From another machine, `sessionhub resume` prints an `ssh` command, which
+  needs an SSH server on Windows.
 - Claude runs in the Rex tab directly, not inside PowerShell, so the tab closes
   when Claude exits.
 - If WSL can't start Windows programs, the WSL side can't reach Rex, and moves

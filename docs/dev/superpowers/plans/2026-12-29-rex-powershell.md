@@ -54,9 +54,9 @@
 
 **Interfaces:** Produces `rexWaitForLink(ctx, r ControlResult, base string, o ControlOptions) string`.
 
-- [ ] **Step 1:** Failing tests. `TestStartNewRexLinkAlreadyShown`: the fake's screen has the banner on the first read; want `URL` set and the prompt typed once. `TestStartNewRexTabMessage`: with `Place: "rex:work"`, the detail is `started in a new tab of a Rex session`, not `started in a new Rex session`.
-- [ ] **Step 2:** Pass `base` in. `startNewRex` passes `""`, because a new Claude has no earlier banner. `controlRex` keeps reading the screen first, because a resumed transcript can show an old link.
-- [ ] **Step 3:** `go test ./internal/resume ./internal/plugin` passes. Commit.
+- [x] **Step 1:** Failing tests. `TestStartNewRexLinkAlreadyShown`: the fake's screen has the banner on the first read; want `URL` set and the prompt typed once. `TestStartNewRexTabMessage`: with `Place: "rex:work"`, the detail is `started in a new tab of a Rex session`, not `started in a new Rex session`.
+- [x] **Step 2:** Pass `base` in. `startNewRex` passes `""`, because a new Claude has no earlier banner. `controlRex` keeps reading the screen first, because a resumed transcript can show an old link.
+- [x] **Step 3:** `go test ./internal/resume ./internal/plugin` passes. Commit.
 
 ### Task 2: Build for Windows
 
@@ -71,12 +71,12 @@
 - `ownedByOther(fi fs.FileInfo) bool` in `move`
 - `paths.Binary()` ends in `.exe` on Windows
 
-- [ ] **Step 1:** Failing test `TestTryLock`: a second handle reports `held`; after close, not held; and **the file's content can be read while the lock is held**. A Windows lock blocks reads of the locked bytes, so lock one byte at offset `1<<62`, past the PID.
-- [ ] **Step 2:** Implement `filelock` with `Flock` and `LockFileEx`, and replace the three `Flock` calls.
-- [ ] **Step 3:** Move the rest behind per-OS files. On Windows: process path and parent come from `QueryFullProcessImageName` and a Toolhelp snapshot; `detachedAttr` uses `CREATE_NO_WINDOW`, because `DETACHED_PROCESS` gives every child its own window; `isWatcher` checks that the executable is `sessionhub.exe`; the 0600 check on `move.key` is skipped, because Go reports 0666 for every writable file and the profile folder's ACL keeps other users out.
-- [ ] **Step 4:** `GOOS=windows go vet ./...` is clean. Add that line to `ci.yml`, next to the macOS one.
-- [ ] **Step 5:** Add `make test-windows PKG=./internal/x`: build the test binary with `go test -c` for Windows, copy it to a temporary folder on the Windows side, and run it there through WSL. Run it for `filelock`, `client`, `hooks`, `paths`, and `move`. Fix failures caused by Unix-only test helpers; skip a test on Windows only with a reason.
-- [ ] **Step 6:** Commit.
+- [x] **Step 1:** Failing test `TestTryLock`: a second handle reports `held`; after close, not held; and **the file's content can be read while the lock is held**. A Windows lock blocks reads of the locked bytes, so lock one byte at offset `1<<62`, past the PID.
+- [x] **Step 2:** Implement `filelock` with `Flock` and `LockFileEx`, and replace the three `Flock` calls.
+- [x] **Step 3:** Move the rest behind per-OS files. On Windows: process path and parent come from `QueryFullProcessImageName` and a Toolhelp snapshot; `detachedAttr` uses `CREATE_NO_WINDOW`, because `DETACHED_PROCESS` gives every child its own window; `isWatcher` checks that the executable is `sessionhub.exe`; the 0600 check on `move.key` is skipped, because Go reports 0666 for every writable file and the profile folder's ACL keeps other users out.
+- [x] **Step 4:** `GOOS=windows go vet ./...` is clean. Add that line to `ci.yml`, next to the macOS one.
+- [x] **Step 5:** Add `make test-windows PKG=./internal/x`: build the test binary with `go test -c` for Windows, copy it to a temporary folder on the Windows side, and run it there through WSL. Run it for `filelock`, `client`, `hooks`, `paths`, and `move`. Fix failures caused by Unix-only test helpers; skip a test on Windows only with a reason.
+- [x] **Step 6:** Commit.
 
 ### Task 3: Windows paths, names, and line endings
 
@@ -88,12 +88,12 @@
 - `winpath.CheckNames(names []string) error`
 - `move.CheckLineEndings(ctx, root string) error`
 
-- [ ] **Step 1:** Failing table tests. `IsAbs`: true for `C:\a`, `C:/a`; false for `C:a`, `\a`, `a`, `~/a`. `Native`: the three forms above. `CheckNames` refuses `a:b`, `a?`, `aux`, `AUX.txt`, `dir./x`, `x ` (trailing space), and the pair `Makefile`, `makefile`; it accepts `.env`, `a b.txt`, and `ünï.md`.
-- [ ] **Step 2:** Implement, then accept Windows directories in the store and CLI start checks. `sessionhub start blu-win --dir 'C:\x'` and `--dir '~/x'` both work.
-- [ ] **Step 3:** On Windows, the hook normalizes `cwd` with `Native`, trust lookup accepts both spellings of a folder and trusts it if either says `true`, and `inClone` compares without case. The first write to `.claude.json` keeps the spelling that exists.
-- [ ] **Step 4:** On Windows, `CheckClone` calls `CheckNames` with every name in the bundle's patch and untracked files, before any write. `CheckLineEndings` runs on both ends of a move. Its error names `git clone -c core.autocrlf=input <url>`.
-- [ ] **Step 5:** Round-trip test on Windows: a patch and an untracked file with LF, and one with CRLF, arrive byte for byte, and `Undo` leaves the clone clean.
-- [ ] **Step 6:** Run the `store`, `cli`, `move`, `plugin`, `hooks`, and `claudetrust` tests on Linux and with `make test-windows`. Commit.
+- [x] **Step 1:** Failing table tests. `IsAbs`: true for `C:\a`, `C:/a`; false for `C:a`, `\a`, `a`, `~/a`. `Native`: the three forms above. `CheckNames` refuses `a:b`, `a?`, `aux`, `AUX.txt`, `dir./x`, `x ` (trailing space), and the pair `Makefile`, `makefile`; it accepts `.env`, `a b.txt`, and `ünï.md`.
+- [x] **Step 2:** Implement, then accept Windows directories in the store and CLI start checks. `sessionhub start blu-win --dir 'C:\x'` and `--dir '~/x'` both work.
+- [x] **Step 3:** On Windows, the hook normalizes `cwd` with `Native`, trust lookup accepts both spellings of a folder and trusts it if either says `true`, and `inClone` compares without case. The first write to `.claude.json` keeps the spelling that exists.
+- [x] **Step 4:** On Windows, `CheckClone` calls `CheckNames` with every name in the bundle's patch and untracked files, before any write. `CheckLineEndings` runs on both ends of a move. Its error names `git clone -c core.autocrlf=input <url>`.
+- [x] **Step 5:** Round-trip test on Windows: a patch and an untracked file with LF, and one with CRLF, arrive byte for byte, and `Undo` leaves the clone clean.
+- [x] **Step 6:** Run the `store`, `cli`, `move`, `plugin`, `hooks`, and `claudetrust` tests on Linux and with `make test-windows`. Commit.
 
 ### Task 4: Install and run on Windows
 
@@ -101,20 +101,20 @@
 
 **Interfaces:** Consumes `detachedAttr`, `endProcess`. Produces `sessionhub watch --detach`: starts the watcher with no window and exits.
 
-- [ ] **Step 1:** Hook commands use forward slashes on Windows, for example `C:/Users/me/.local/bin/sessionhub.exe hook stop`, which works unquoted in Git Bash and PowerShell. Test: `installJSON` keeps the Rex hooks already in the file, and `isHubCommand` finds its own entries again.
-- [ ] **Step 2:** `install-watcher` on Windows stops the old watcher, writes the Run value `sessionhub` with `"<binary>" watch --detach`, and starts it. `uninstall-watcher` removes both. Comment: `shortcut: a crashed watcher stays down until the next sign-in or install-watcher; add a supervisor if that happens`.
-- [ ] **Step 3:** `join` on Windows runs `install-watcher` in place of the herdr step.
-- [ ] **Step 4:** `rex.start` resolves `claude` with `LookPath` on Windows, because the Rex server's `PATH` can be older than the user's.
-- [ ] **Step 5:** `make install-windows`, run from WSL: rename a running `sessionhub.exe` to `sessionhub.exe.prev-<date>`, because Windows can't overwrite it, then copy the new one. Add `windows` to the release builds and correct the comment there that rules it out.
-- [ ] **Step 6:** Docs in the same commit.
+- [x] **Step 1:** Hook commands use forward slashes on Windows, for example `C:/Users/me/.local/bin/sessionhub.exe hook stop`, which works unquoted in Git Bash and PowerShell. Test: `installJSON` keeps the Rex hooks already in the file, and `isHubCommand` finds its own entries again.
+- [x] **Step 2:** `install-watcher` on Windows stops the old watcher, writes the Run value `sessionhub` with `"<binary>" watch --detach`, and starts it. `uninstall-watcher` removes both. Comment: `shortcut: a crashed watcher stays down until the next sign-in or install-watcher; add a supervisor if that happens`.
+- [x] **Step 3:** `join` on Windows runs `install-watcher` in place of the herdr step.
+- [x] **Step 4:** `rex.start` resolves `claude` with `LookPath` on Windows, because the Rex server's `PATH` can be older than the user's.
+- [x] **Step 5:** `make install-windows`, run from WSL: rename a running `sessionhub.exe` to `sessionhub.exe.prev-<date>`, because Windows can't overwrite it, then copy the new one. Add `windows` to the release builds and correct the comment there that rules it out.
+- [x] **Step 6:** Docs in the same commit.
 
 ### Task 5: Review, roll out, and check live
 
-- [ ] **Step 1:** Full suite on Linux, `TestAuthMatrix` in the background, `make test-windows` for every ported package, and `make lint`.
-- [ ] **Step 2:** Independent review of the branch. Fix or answer each finding.
-- [ ] **Step 3:** Ask Abdallah before merging, upgrading the server on `togh`, and changing the Windows profile: the hooks in `~\.claude\settings.json`, the Run value, and `sessionhub join <server> --name blu-win`. The name is required: the default is the host name, `blu`, which is taken.
-- [ ] **Step 4:** Live, with throwaway sessions and a clone made for the test: move from `togh` to a new Rex session, move to a tab, move back to `togh` (also closes the open item "a completed move out of Rex"), start with a prompt, move with Rex stopped (refused, source untouched), and sign out and in again (one watcher, no window). Abdallah does the sign-out.
-- [ ] **Step 5:** Evidence in `docs/dev/evidence/rex-powershell.md`.
+- [x] **Step 1:** Full suite on Linux, `TestAuthMatrix` in the background, `make test-windows` for every ported package, and `make lint`.
+- [x] **Step 2:** Independent review of the branch. Fix or answer each finding.
+- [x] **Step 3:** Ask Abdallah before merging, upgrading the server on `togh`, and changing the Windows profile: the hooks in `~\.claude\settings.json`, the Run value, and `sessionhub join <server> --name blu-win`. The name is required: the default is the host name, `blu`, which is taken.
+- [ ] **Step 4:** Live, with throwaway sessions and a clone made for the test: move from `togh` to a new Rex session, move to a tab, move back to `togh` (also closes the open item "a completed move out of Rex"), start with a prompt, move with Rex stopped (refused, source untouched), and sign out and in again (one watcher, no window). Abdallah does the sign-out. (Open: the sign-out, and a move with Rex stopped.)
+- [x] **Step 5:** Evidence in `docs/dev/evidence/rex-powershell.md`.
 
 ### Task 6: README, published on GitHub
 
@@ -122,6 +122,6 @@ Requested by Abdallah on 2026-12-29, as the last step.
 
 **Files:** Modify `README.md`, `ARCHITECTURE.md`.
 
-- [ ] **Step 1:** Compare every claim in the README with the code and `sessionhub help`, not only the Windows parts. Known to be stale: "Windows isn't supported", and Rex is missing as an alternative to herdr.
-- [ ] **Step 2:** Cover Rex and herdr, WSL, native Windows and its limits, and `move` and `start` with `--rex`. Run each command that the README shows.
-- [ ] **Step 3:** Check the diff for private details, commit, and push `main` to GitHub. Open the page and check that it renders.
+- [x] **Step 1:** Compare every claim in the README with the code and `sessionhub help`, not only the Windows parts. Known to be stale: "Windows isn't supported", and Rex is missing as an alternative to herdr.
+- [x] **Step 2:** Cover Rex and herdr, WSL, native Windows and its limits, and `move` and `start` with `--rex`. Run each command that the README shows.
+- [x] **Step 3:** Check the diff for private details, commit, and push `main` to GitHub. Open the page and check that it renders.

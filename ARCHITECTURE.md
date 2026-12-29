@@ -15,6 +15,7 @@ runs as:
 | Hooks client | `sessionhub hook <event>` | `internal/hooks` | Started by Claude Code for each hook event. |
 | MCP server | `sessionhub mcp` | `internal/mcp` | Started by Claude Code, one per session, over stdio. |
 | herdr plugin | `sessionhub plugin startup\|event\|watch` | `internal/plugin` | Started by herdr; `watch` is the long-running watcher. |
+| Watcher without herdr | `sessionhub watch` | `internal/plugin` | For Rex machines: a systemd user unit, or started at sign-in on Windows. |
 | CLI | `sessionhub ls`, `inbox`, `resume`, … | `internal/cli`, `internal/resume` | Run by you. |
 | Enrollment | `sessionhub join` | `internal/join` | Once per machine. |
 | Claude Code mod | `sessionhub install-mod`, `sessionhub mod <command>` | `internal/claudemod` (the installer and the mod's JavaScript, embedded), `internal/modcmd` | The mod runs inside each interactive Claude Code session and calls `sessionhub mod`. |
@@ -22,8 +23,14 @@ runs as:
 Shared code: `internal/client` (config, HTTP client, offline queue),
 `internal/api` (the JSON types both sides use), `internal/paths` (every
 file location and its env override), `internal/herdr` (the herdr socket
-client), `internal/digest` (commits, links, and cost read from a
+client), `internal/rex` (the `rex` command, also from WSL), `internal/digest`
+(commits, links, and cost read from a
 transcript), and `internal/move` (moving a session between machines).
+
+The server and the herdr plugin run on Linux and macOS, and the other clients
+also run on Windows. What differs per system is in `_windows.go` and
+`_unix.go` files and in `internal/filelock`, `internal/detach`,
+`internal/winproc`, and `internal/winpath`.
 
 ## Data flow
 
@@ -57,7 +64,7 @@ herdr ───────events──────▶ sessionhub plugin ┤    
 
 The server never connects to a machine. Actions that must happen on a machine,
 such as turning on Remote Control, typing a message into a session, moving
-one, or starting a new one, are queued on the server. The machine's herdr watcher picks them
+one, or starting a new one, are queued on the server. The machine's watcher picks them
 up through a long poll (`GET /v1/machines/self/control?wait=30`) and posts
 the result back. Permission prompts work the other way round: the
 `PermissionRequest` hook holds a long poll on the server until someone
@@ -109,6 +116,8 @@ uses.
   captured from a real herdr in `testdata/herdr/`. `testdata/claude/` holds
   real Claude Code hook payloads. `testdata/README.md` says how each was
   captured.
+- `make test-windows PKG="move hooks"`, from WSL, runs those packages' tests on
+  Windows. No CI job does: CI only builds and vets the Windows binary.
 - Tests that need a live herdr are skipped unless `SESSIONHUB_LIVE_HERDR` is
   set.
 

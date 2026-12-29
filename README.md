@@ -30,18 +30,21 @@ CLI, or a Telegram message.
   groups notes by ticket ref into a daily task list with working time, on the
   dashboard's **Tasks** tab or with `sessionhub task ls`.
 - **Get back in.** `sessionhub resume <id>` focuses the session, restarts it,
-  or prints the `ssh` command for the machine it is on. You can also turn on
-  Claude Code Remote Control and continue in the Claude app.
+  or prints the `ssh` command for the machine it is on. `sessionhub attach`
+  mirrors a session's herdr terminal in yours. You can also turn on Claude Code
+  Remote Control and continue in the Claude app.
 - **Knowledge and messages.** Approve a convention, fact, or decision once and
   every session it applies to sees it. Send a message to one session or to all of them.
-- **Start sessions anywhere.** Start a new session on any machine from the
-  dashboard or `sessionhub start`, with Remote Control on, and continue it
-  from your phone.
+- **Start sessions anywhere.** Start a new session on any machine that runs
+  herdr or Rex, from the dashboard or `sessionhub start`, with Remote Control
+  on, and continue it from your phone.
 - **Schedules.** Send a prompt at a set time or on a cron schedule. The server
   runs it, so it still arrives after the session that set it is gone. Events
   marked `#claude` in your Google calendars can send prompts too.
 - **Move sessions.** Hand a session, with its branch and uncommitted changes,
-  to another machine or to a Claude Code cloud session.
+  to another machine or to a Claude Code cloud session. On a machine with Rex,
+  `--rex` opens it in a new Rex session, and `--rex=SESSION` in a new tab of an
+  open one.
 - **Claude Code mod.** Optional, with `sessionhub install-mod`: the inbox
   shows the question a blocked session asks, the dashboard shows each
   session's context window fill, `sessionhub send` reaches sessions outside
@@ -61,7 +64,7 @@ and Claude Code is never blocked or slowed down.
 │ Claude Code                  │               │ sessionhub server    │
 │  ├─ hooks ──────────────┐    │   HTTPS +     │  ├─ JSON API         │
 │  └─ MCP server ─────────┼────┼── machine ───▶│  ├─ SQLite           │
-│ herdr plugin (optional) ┘    │   token       │  ├─ dashboard        │
+│ watcher (herdr or Rex) ─┘    │   token       │  ├─ dashboard        │
 │ sessionhub CLI               │               │  └─ Telegram alerts  │
 └──────────────────────────────┘               └──────────────────────┘
 ```
@@ -71,16 +74,27 @@ client. [`ARCHITECTURE.md`](ARCHITECTURE.md) has the details.
 
 ## Requirements
 
-- **Linux or macOS**, on the server and the client machines. The systemd
-  unit and `make deploy` are Linux only; on a Mac, run `sessionhub server`
-  yourself or under launchd. Windows isn't supported.
+- **Server: Linux or macOS.** The systemd unit and `make deploy` are Linux
+  only; on a Mac, run `sessionhub server` yourself or under launchd.
+- **Client machines: Linux, macOS, or Windows.** On Windows, sessionhub runs in
+  WSL, natively, or both side by side. See [Windows](#windows).
 - **Claude Code** (`claude` on `PATH`) on each client machine.
 - **Go 1.25** to build from source, or a release binary.
-- Optional: **[herdr](https://herdr.dev) 0.9.3 or later**, an agent-aware
-  terminal multiplexer. With it you get more: jumping straight to a session's
-  pane, sending messages, Remote Control from the dashboard, moving sessions,
-  and a sidebar summary. Without it, the hooks and the MCP server still
+- Optional: a terminal that sessionhub can drive, **[herdr](https://herdr.dev)
+  0.9.3 or later** or **Rex**. Without one, the hooks and the MCP server still
   register and track every session.
+
+| | herdr | Rex | Neither |
+|---|---|---|---|
+| Registry, inbox, approvals, tasks, knowledge | yes | yes | yes |
+| `resume` jumps to the open session | yes | yes | no |
+| Start and move sessions, Remote Control from the dashboard | yes | yes | no |
+| Messages to a running session | yes | with the Claude Code mod | with the Claude Code mod |
+| `attach`, sidebar summary | yes | no | no |
+| Set up by | `sessionhub join` | `sessionhub install-watcher` | |
+
+`sessionhub install-watcher` needs systemd or Windows. On a Mac with Rex, run
+`sessionhub watch` yourself.
 
 ## Install
 
@@ -104,6 +118,28 @@ mkdir -p ~/.local/bin && cp "$(go env GOPATH)/bin/sessionhub" ~/.local/bin/
 
 or, from a clone, `make install`. The hooks, the MCP registration, and the
 herdr plugin all call `~/.local/bin/sessionhub`, so the binary must be there.
+
+### Windows
+
+In WSL, install sessionhub as on Linux. It finds the Rex app on the Windows
+side without more setup; run `sessionhub install-watcher` once.
+
+Native Windows is a machine of its own, a client only. From WSL, in a clone of
+this repository:
+
+```sh
+make install-windows
+```
+
+Then, in PowerShell, join it to your server under its own name:
+
+```powershell
+~\.local\bin\sessionhub.exe join <server> --name pc-win
+```
+
+A move to native Windows needs a clone that doesn't convert line endings, and
+`attach`, `inbox --watch`, and the herdr plugin aren't available there.
+[`docs/windows.md`](docs/windows.md) has the steps and the limits.
 
 ## Quickstart
 
@@ -165,7 +201,8 @@ five minutes. When you want more machines, follow
 | [`docs/server.md`](docs/server.md) | Server config, HTTP API, dashboard, and database. |
 | [`docs/hooks.md`](docs/hooks.md) | The Claude Code hooks. |
 | [`docs/mcp.md`](docs/mcp.md) | The MCP server and its tools. |
-| [`docs/plugin.md`](docs/plugin.md) | The herdr plugin and its watcher. |
+| [`docs/plugin.md`](docs/plugin.md) | The herdr plugin, the watcher, and Rex. |
+| [`docs/windows.md`](docs/windows.md) | Windows: WSL, native, and both together. |
 | [`docs/join.md`](docs/join.md) | `sessionhub join`. |
 | [`docs/client.md`](docs/client.md) | The shared client library and the offline queue. |
 | [`docs/upgrading.md`](docs/upgrading.md) | Release-specific upgrade steps. |
