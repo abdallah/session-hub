@@ -15,8 +15,12 @@ import (
 	"time"
 )
 
-// callTimeout bounds one rex command.
-const callTimeout = 5 * time.Second
+// callTimeout bounds one rex command. startTimeout bounds one that creates a
+// terminal: giving up on it could leave a Claude nobody knows about.
+const (
+	callTimeout  = 5 * time.Second
+	startTimeout = 20 * time.Second
+)
 
 // submitPause is the pause between typed text and Enter: Claude reads text
 // and Enter that arrive together as one paste, and does not submit it.
@@ -44,7 +48,11 @@ func Up(ctx context.Context) bool {
 // what rex printed to stderr, which is also returned. It never starts a Rex
 // server.
 func run(ctx context.Context, args ...string) (out []byte, stderr string, err error) {
-	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	limit := callTimeout
+	if args[0] == "new" || args[0] == "run" {
+		limit = startTimeout
+	}
+	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	bin, _ := find()
 	if bin == "" {

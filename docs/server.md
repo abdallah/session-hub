@@ -1012,7 +1012,7 @@ answers, Rex when its server answers. `GET /v1/machines` lists them as
 neither takes no start and no move. A machine that never reported, which is
 a watcher from before this route, counts as herdr: it takes no Remote
 Control request for a session in a Rex block (`409`, "… does not report
-Rex; upgrade sessionhub there").
+Rex; start Rex there, or upgrade sessionhub if it runs").
 
 A move and a start take an optional `place`: `rex` for a new Rex session, or
 `rex:SESSION` for a new tab in the open Rex session with that label or ID.

@@ -3,6 +3,7 @@ package rex_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,14 +56,21 @@ func TestServerDown(t *testing.T) {
 	}
 }
 
+func setProcRoot(t *testing.T, dir string) {
+	old := rex.ProcRoot
+	rex.ProcRoot = dir
+	t.Cleanup(func() { rex.ProcRoot = old })
+}
+
 // proc writes one process of a fake /proc.
-func proc(t *testing.T, root string, pid int, comm string, env ...string) {
+func proc(t *testing.T, root string, pid int, comm, tpgid string, env ...string) {
 	t.Helper()
 	d := filepath.Join(root, strconv.Itoa(pid))
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, data := range map[string]string{"comm": comm + "\n", "environ": strings.Join(env, "\x00") + "\x00"} {
+	for name, data := range map[string]string{"comm": comm + "\n", "environ": strings.Join(env, "\x00") + "\x00",
+		"stat": fmt.Sprintf("%d (%s) S 1 %d 1 34821 %s 0 0", pid, comm, pid, tpgid)} {
 		if err := os.WriteFile(filepath.Join(d, name), []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -72,21 +80,25 @@ func proc(t *testing.T, root string, pid int, comm string, env ...string) {
 func TestClaudeRunsInWSL(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct {
-		name, comm string
-		env        []string
-		want       bool
+		name, comm, tpgid string
+		env               []string
+		want, survives    bool
 	}{
-		{"claude in the block", "claude", []string{"A=b", "REX_BLOCK=block:1"}, true},
-		{"claude in another block", "claude", []string{"REX_BLOCK=block:12"}, false},
-		{"a tool claude started", "node", []string{"REX_BLOCK=block:1"}, false},
-		{"a herdr pane that inherited the block", "claude", []string{"REX_BLOCK=block:1", "HERDR_PANE_ID=w1:p1"}, false},
-		{"tmux in the block", "claude", []string{"REX_BLOCK=block:1", "TMUX=/tmp/x"}, false},
+		{"claude in the block", "claude", "7", []string{"A=b", "REX_BLOCK=block:1"}, true, true},
+		{"claude in another block", "claude", "7", []string{"REX_BLOCK=block:12"}, false, false},
+		{"a tool claude started", "node", "7", []string{"REX_BLOCK=block:1"}, false, false},
+		{"a stopped or background claude", "claude", "9", []string{"REX_BLOCK=block:1"}, false, true},
+		{"a herdr pane that inherited the block", "claude", "7", []string{"REX_BLOCK=block:1", "HERDR_PANE_ID=w1:p1"}, false, false},
+		{"tmux in the block", "claude", "7", []string{"REX_BLOCK=block:1", "TMUX=/tmp/x"}, false, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			state := rextest.FakeWSL(t)
 			root := t.TempDir()
-			rex.SetProcRoot(t, root)
-			proc(t, root, 7, c.comm, c.env...)
+			setProcRoot(t, root)
+			proc(t, root, 7, c.comm, c.tpgid, c.env...)
+			if got := rex.ClaudeSurvives("block:1"); got != c.survives {
+				t.Errorf("ClaudeSurvives = %v, want %v", got, c.survives)
+			}
 			if got, err := rex.ClaudeRuns(ctx, "", "block:1"); err != nil || got != c.want {
 				t.Errorf("ClaudeRuns = %v, %v; want %v", got, err, c.want)
 			}

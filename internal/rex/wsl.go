@@ -1,6 +1,7 @@
 package rex
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -19,8 +20,8 @@ import (
 // watcher's PATH has no Windows directories. Tests clear it.
 var WindowsRex = "/mnt/c/Users/*/AppData/Local/Superlogical/Rex/bin/rex.exe"
 
-// procRoot is /proc; tests replace it.
-var procRoot = "/proc"
+// ProcRoot is /proc; tests replace it.
+var ProcRoot = "/proc"
 
 // find returns the rex command, and whether it is the Windows one. A Linux
 // rex on PATH comes first. bin is "" when there is none.
@@ -37,11 +38,30 @@ func find() (bin string, windows bool) {
 	return "", false
 }
 
-// claudeInWSL reports whether a process named claude has block in its
-// environment. A herdr pane or tmux started from the block inherits
-// REX_BLOCK, but its programs are not on the block's screen.
+// claudeInWSL reports whether a claude that carries block's REX_BLOCK runs in
+// the foreground of the block's terminal. A stopped or background claude is
+// not on the screen, and neither is one in herdr or a multiplexer started
+// from the block, which inherit REX_BLOCK.
 func claudeInWSL(block string) bool {
-	dirs, _ := filepath.Glob(filepath.Join(procRoot, "[0-9]*"))
+	return anyClaude(block, func(dir string, env []string) bool {
+		return !hasVar(env, "HERDR_PANE_ID", "TMUX", "STY", "ZELLIJ") && foreground(dir)
+	})
+}
+
+// ClaudeSurvives reports whether a claude started from block still runs in
+// WSL although the block is gone, as in tmux after its tab closed. A claude
+// in a herdr pane is herdr's to report.
+func ClaudeSurvives(block string) bool {
+	if _, windows := find(); !windows {
+		return false
+	}
+	return anyClaude(block, func(_ string, env []string) bool { return !hasVar(env, "HERDR_PANE_ID") })
+}
+
+// anyClaude reports whether ok holds for a process named claude with block in
+// its environment. dir is the process's directory in /proc.
+func anyClaude(block string, ok func(dir string, env []string) bool) bool {
+	dirs, _ := filepath.Glob(filepath.Join(ProcRoot, "[0-9]*"))
 	for _, d := range dirs {
 		if comm, err := os.ReadFile(filepath.Join(d, "comm")); err != nil || strings.TrimSpace(string(comm)) != "claude" {
 			continue
@@ -50,15 +70,27 @@ func claudeInWSL(block string) bool {
 		if err != nil {
 			continue
 		}
-		env := strings.Split(string(b), "\x00")
-		nested := slices.ContainsFunc(env, func(v string) bool {
-			return strings.HasPrefix(v, "HERDR_PANE_ID=") || strings.HasPrefix(v, "TMUX=")
-		})
-		if !nested && slices.Contains(env, "REX_BLOCK="+block) {
+		if env := strings.Split(string(b), "\x00"); slices.Contains(env, "REX_BLOCK="+block) && ok(d, env) {
 			return true
 		}
 	}
 	return false
+}
+
+func hasVar(env []string, names ...string) bool {
+	return slices.ContainsFunc(env, func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return slices.Contains(names, name)
+	})
+}
+
+// foreground reports whether the process is in its terminal's foreground
+// group: fields 5 (pgrp) and 8 (tpgid) of /proc/<pid>/stat. The name in
+// field 2 can hold spaces, so fields count from the last ")".
+func foreground(dir string) bool {
+	b, _ := os.ReadFile(filepath.Join(dir, "stat"))
+	f := strings.Fields(string(b[bytes.LastIndexByte(b, ')')+1:]))
+	return len(f) > 5 && f[2] == f[5]
 }
 
 // plainWord is an argument a shell takes as it is.

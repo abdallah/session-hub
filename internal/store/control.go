@@ -171,7 +171,7 @@ func (s *Store) CreateControlAction(ctx context.Context, id, action, requestedBy
 	// A watcher from before the Rex backend reports no backends and would
 	// resume a Rex session in herdr, beside the copy that runs.
 	if pane == "" && action == api.ActionRemoteControl && !slices.Contains(strings.Split(backends, ","), api.BackendRex) {
-		return api.ControlRequest{}, false, fmt.Errorf("%w: the sessionhub watcher on machine %q does not report Rex; upgrade sessionhub there",
+		return api.ControlRequest{}, false, fmt.Errorf("%w: the sessionhub watcher on machine %q does not report Rex; start Rex there, or upgrade sessionhub if it runs",
 			ErrNotControllable, machine)
 	}
 	polled, err := parseNullTS(lastPoll)

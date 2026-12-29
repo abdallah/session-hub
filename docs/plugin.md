@@ -603,7 +603,9 @@ run `loginctl enable-linger`. The unit logs to the journal: `journalctl
   from `PATH` or
   `/mnt/c/Users/*/AppData/Local/Superlogical/Rex/bin`. Rex shows every WSL
   program as `wsl.exe`, so Claude is looked for in `/proc`: a process named
-  `claude` with the block's `REX_BLOCK`, and no `HERDR_PANE_ID` or `TMUX`. Rex
+  `claude` with the block's `REX_BLOCK`, in its terminal's foreground, and not
+  in herdr, tmux, screen, or zellij. If the block closes while a Claude started
+  from it still runs, as in tmux, the session does not end. Rex
   passes on `REX_BLOCK` but not `REX_SESSION`, so the session is looked up from
   the block. Claude starts through `wsl.exe` with the watcher's `PATH` and a
   login shell that is not interactive.

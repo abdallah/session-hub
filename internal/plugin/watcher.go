@@ -351,6 +351,8 @@ func (w *watcher) rexBeat(ctx context.Context, c *client.Client, now time.Time) 
 		}
 		running, err := rex.ClaudeRuns(ctx, s.RexSession, s.RexBlock)
 		switch {
+		case errors.Is(err, rex.ErrGone) && rex.ClaudeSurvives(s.RexBlock):
+			// Its tab closed, but Claude runs on, in tmux say.
 		case errors.Is(err, rex.ErrGone):
 			if err := c.PostEvent(ctx, s.ID, api.EventIn{Kind: api.KindEnded, Source: api.SourcePlugin, TS: now, Payload: json.RawMessage(rexEnded)}); err != nil {
 				w.logf(now, "rex: end session %s: %s", s.ID, cleanErr(err))

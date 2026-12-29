@@ -283,6 +283,15 @@ func TestResumeLocalRex(t *testing.T) {
 			t.Errorf("calls %q", rextest.Read(t, state, "calls"))
 		}
 	})
+	t.Run("Rex is not running: says so and prints the command", func(t *testing.T) {
+		state := rextest.Fake(t)
+		rextest.Set(t, state, "down", "")
+		e, _ := newEnv(t, hubServer(t, rexSess("tower")), "tower", sock, nil)
+		_, err := e.resume(context.Background(), uuid)
+		if err == nil || !strings.Contains(err.Error(), "start it and try again") || !strings.Contains(err.Error(), "&& claude --resume ") {
+			t.Errorf("err %v, want advice and the command", err)
+		}
+	})
 	t.Run("Claude left: starts it in a new tab in the session's directory", func(t *testing.T) {
 		state := rextest.Fake(t)
 		rextest.Set(t, state, "noclaude", "")

@@ -21,6 +21,7 @@ import (
 	"github.com/abdallah/session-hub/internal/client"
 	"github.com/abdallah/session-hub/internal/move"
 	"github.com/abdallah/session-hub/internal/resume"
+	"github.com/abdallah/session-hub/internal/rex"
 	"github.com/abdallah/session-hub/internal/rex/rextest"
 	"github.com/abdallah/session-hub/internal/store"
 )
@@ -114,6 +115,41 @@ func TestWatcherRexBeat(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("logs: %s", &logs)
+	}
+}
+
+// In WSL a Claude in tmux outlives its Rex tab: the session does not end
+// until that Claude does.
+func TestWatcherRexTabClosed(t *testing.T) {
+	state := rextest.FakeWSL(t)
+	old := rex.ProcRoot
+	rex.ProcRoot = t.TempDir()
+	t.Cleanup(func() { rex.ProcRoot = old })
+	p := filepath.Join(rex.ProcRoot, "7")
+	if err := os.Mkdir(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(p, "comm"), "claude\n", 0o644)
+	writeFile(t, filepath.Join(p, "environ"), "REX_BLOCK=block:1\x00TMUX=/tmp/x\x00", 0o644)
+	h := newLiveHub(t)
+	ctx := context.Background()
+	c, _ := h.clientFunc()()
+	if err := c.UpsertSession(ctx, rexUpsert(rexSID, "/home/user/proj", "idle")); err != nil {
+		t.Fatal(err)
+	}
+	w := newWatcher(client.NewQueue(t.TempDir()), nil, "default", h.clientFunc(), nil, log.New(io.Discard, "", 0))
+	w.machine = "tower"
+	w.backends = func() []string { return nil }
+	now := time.Now()
+	rextest.Set(t, state, "gone", "")
+	w.heartbeat(ctx, now)
+	if s, _ := h.st.GetSession(ctx, rexSID); s.Status == api.StatusEnded {
+		t.Fatal("ended while Claude runs in tmux")
+	}
+	os.RemoveAll(p)
+	w.heartbeat(ctx, now.Add(heartbeatInterval))
+	if s, _ := h.st.GetSession(ctx, rexSID); s.Status != api.StatusEnded {
+		t.Errorf("status %s once Claude left, want ended", s.Status)
 	}
 }
 

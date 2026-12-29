@@ -313,7 +313,7 @@ func (e *env) localRex(s api.Session) (bool, error) {
 	ctx := context.Background()
 	running, _, err := rexState(ctx, s)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w\nIf Rex is not running, start it and try again, or run this in a shell instead:\n%s", err, e.resumeCmd(s))
 	}
 	if running {
 		if err := rex.Focus(ctx, s.RexBlock); err != nil {
